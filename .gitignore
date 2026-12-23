@@ -1,0 +1,74 @@
+# Secrets: environment files
+.env
+.env.*
+*.env
+.envrc
+!.env.example
+
+# Secrets: keys, certificates and signing files
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p8
+*.pem
+*.key
+*.cer
+*.mobileprovision
+keystore.properties
+signing.properties
+
+# Secrets: service credentials
+secrets.properties
+secrets.json
+credentials.json
+client_secret*.json
+service-account*.json
+*firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+/secrets/
+/server/secrets/
+
+# Server: local config and data
+application-local.*
+application-prod.*
+/server/uploads/
+/server/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+*.hprof
+
+# Local machine config
+local.properties
+*.local.xcconfig
+
+# Gradle, Kotlin and Android
+.gradle/
+.kotlin/
+**/build/
+!src/**/build/
+.externalNativeBuild/
+.cxx/
+captures/
+*.apk
+*.aab
+
+# Xcode
+xcuserdata/
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+**/xcshareddata/WorkspaceSettings.xcsettings
+
+# Editors and OS
+.idea/
+*.iml
+.DS_Store
+node_modules/

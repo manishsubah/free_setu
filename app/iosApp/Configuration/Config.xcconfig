@@ -1,0 +1,7 @@
+TEAM_ID=
+
+PRODUCT_NAME=Free_file_sharing
+PRODUCT_BUNDLE_IDENTIFIER=com.manish.subah.free_file_sharing.Free_file_sharing$(TEAM_ID)
+
+CURRENT_PROJECT_VERSION=1
+MARKETING_VERSION=1.0
