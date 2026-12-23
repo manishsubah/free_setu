@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		B86E40626BF5DF3D12E32B37 /* Free_file_sharing.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Free_file_sharing.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B86E40626BF5DF3D12E32B37 /* FreeSetu.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FreeSetu.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -59,7 +59,7 @@
 		9FFBCCE620E49BE3899D9848 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B86E40626BF5DF3D12E32B37 /* Free_file_sharing.app */,
+				B86E40626BF5DF3D12E32B37 /* FreeSetu.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -87,7 +87,7 @@
 			packageProductDependencies = (
 			);
 			productName = iosApp;
-			productReference = B86E40626BF5DF3D12E32B37 /* Free_file_sharing.app */;
+			productReference = B86E40626BF5DF3D12E32B37 /* FreeSetu.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */

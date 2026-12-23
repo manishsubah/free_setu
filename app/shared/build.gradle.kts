@@ -19,7 +19,7 @@ kotlin {
     }
     jvm()
     android {
-        namespace = "com.manish.subah.free_file_sharing.app.shared"
+        namespace = "com.manishsubah.freesetu.app.shared"
         compileSdk {
             version = release(libs.versions.android.compileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
@@ -47,7 +47,8 @@ kotlin {
             implementation(libs.compose.uiTooling)
         }
         commonMain.dependencies {
-            api(project(":core"))
+            api(project(":core:domain"))
+            implementation(project(":core:network"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -68,4 +69,8 @@ kotlin {
 
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
+}
+
+compose.resources {
+    packageOfResClass = "com.manishsubah.freesetu.resources"
 }

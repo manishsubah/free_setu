@@ -1,0 +1,297 @@
+# Project plan
+
+**Status: approved on 23 December 2026. Phase 0 is built and waiting for review.**
+
+Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
+
+Working rules are in [CLAUDE.md](../CLAUDE.md). The reasons behind the main changes are in [PROMPT_REVIEW.md](PROMPT_REVIEW.md).
+
+## Decisions
+
+The owner approved the recommendations for questions 1 to 3, and chose to test on virtual devices first (question 4).
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | What is the app's final name and package? The app ID cannot change after publishing on Google Play. | **Free Setu**, `com.manishsubah.freesetu`, matching the GitHub repo |
+| 2 | Drop Android 8.1 and 9 (raise `minSdk` from 27 to 29)? | Yes. It gives built-in TLS 1.3 and simpler saving. |
+| 3 | Remove the unused `server` module? | Yes |
+| 4 | Is a real Android phone and a Windows laptop available for testing? | **Virtual devices first**, on the MacBook. Real devices later, at the checkpoints below. |
+
+## 1. Architecture
+
+### How one app runs on several platforms
+
+- **Kotlin Multiplatform** compiles shared Kotlin for each platform: to Android bytecode, to JVM bytecode for Windows and macOS, and to native code for iPhone.
+- **Compose Multiplatform** draws the same UI on each. Android uses Jetpack Compose. Desktop and iPhone draw with a graphics library called Skia. This is similar to how Flutter draws its own widgets.
+- Each platform has a small launcher that opens the shared `App()`.
+
+| Source set | Contains | Flutter comparison |
+|---|---|---|
+| `commonMain` | UI, view models, use cases, protocol | Your Dart code in `lib/` |
+| `jvmCommonMain` (custom) | TLS sockets shared by Android and desktop | No direct match |
+| `androidMain` | NsdManager, foreground service, Android Keystore | Android side of a plugin |
+| `jvmMain` | JmDNS, desktop files and window | Desktop side of a plugin |
+| `iosMain` | Only what is needed to keep compiling, for now | iOS side of a plugin |
+
+### Modules
+
+Each module is created in the phase that first needs it.
+
+| Module | Job |
+|---|---|
+| `:app:androidApp`, `:app:desktopApp` | Small launchers |
+| `:app:shared` | Navigation, and connecting everything together |
+| `:feature:devices` | Nearby and paired devices |
+| `:feature:pairing` | QR and matching code |
+| `:feature:transfer` | Choose, approve and follow transfers |
+| `:feature:history` | Past transfers |
+| `:feature:settings` | Device name and save folder |
+| `:core:domain` | Models, use cases and interfaces. Pure Kotlin. |
+| `:core:protocol` | Message format and transfer rules. No sockets. |
+| `:core:network` | Discovery, TLS and device identity |
+| `:core:storage` | Database, settings and files |
+| `:core:designsystem` | Theme and shared UI components |
+
+```mermaid
+graph TD
+    Launchers[androidApp / desktopApp] --> Shared[app:shared]
+    Shared --> Features[feature modules]
+    Shared --> Network[core:network]
+    Shared --> Storage[core:storage]
+    Features --> Domain[core:domain]
+    Features --> Design[core:designsystem]
+    Network --> Protocol[core:protocol]
+    Network --> Domain
+    Storage --> Domain
+    Protocol --> Domain
+```
+
+Features never see the network or storage modules. They use interfaces from `:core:domain`, and `:app:shared` supplies the real implementations. This is dependency inversion, the "D" in SOLID.
+
+### Approaches considered
+
+| Approach | Result |
+|---|---|
+| **Modules by feature, plus core modules** | **Chosen.** Clear boundaries, testable, and common in industry. |
+| One large shared module | Rejected. Faster at first, but nothing enforces the boundaries. |
+| Three modules (domain, data, UI) for every feature | Rejected. Too much setup for an app this size. |
+
+## 2. Libraries
+
+These are the latest stable versions on 23 December 2026. Each is checked again, and its compatibility tested, in the phase that adds it.
+
+| Library | Version | Why |
+|---|---|---|
+| Kotlin / Compose Multiplatform | 2.5.0 / 1.13.0 | Already in the project, and building |
+| Android Gradle Plugin | 9.3.1 | Already working. 9.5.3 exists, but upgrade only with a reason and a matching Android Studio. |
+| Coroutines | 1.11.0 | Background work, cancellation and streams of state |
+| Navigation Compose | 2.10.0 | Shared navigation, widely used. Navigation 3 is newer, but less common in existing apps. |
+| Koin | 4.2.2 | Dependency injection that works in common code. Hilt is Android-only. |
+| Serialization | 1.13.0 | Typed control messages |
+| Okio | 3.18.2 | Streaming, files and SHA-256 in common code |
+| Room | 2.8.5 | Paired devices and history. Supports KMP. |
+| DataStore | 1.3.0 | Simple settings |
+| JmDNS | 3.6.5 | Discovery on desktop |
+| Bouncy Castle (`bcpkix`) | 1.87 | Creates the desktop certificate, because Java has no public API for it. Android Keystore does this on Android. |
+| FileKit | 0.17.1 | System file pickers. Not yet 1.0, so it stays behind our own interface. |
+| QRose | 1.3.1 | Draws QR codes in shared UI |
+| Google code scanner | 16.1.0 | Scans QR without a camera permission. Needs Google Play services; the matching code covers other phones. |
+| Kermit | 2.2.1 | Shared logging |
+| Turbine | 1.2.1 | Tests for `Flow` |
+
+TLS uses Java's built-in `SSLSocket` on both platforms, so it needs no library. An iPhone version will need its own implementation of the same interface.
+
+## 3. Protocol
+
+### Device identity
+On first start, each device creates a private key and a self-signed certificate. On Android the key is in Android Keystore. On desktop it is in a protected key file in the user's app folder. The **SHA-256 of the public key** is the device's real identity. Names and network announcements can be faked, so they are never trusted.
+
+### Discovery
+Each device announces a service on the Wi-Fi with a name, a port and a protocol version. This only helps devices find each other. It never proves who they are.
+
+### Pairing by QR code
+1. The laptop shows a QR code with its address, its full key fingerprint, and a random one-time token that expires after 2 minutes.
+2. The phone scans it and opens a TLS 1.3 connection.
+3. The phone checks that the laptop's key matches the QR code. If it doesn't, it stops.
+4. The phone sends the token. The laptop checks it and allows it only once.
+5. The laptop shows "Pair with Pixel 10?" and the user confirms.
+6. Both save the other's key.
+
+### Pairing by matching code
+Used for two laptops, or when a phone can't scan.
+1. The devices connect with TLS 1.3 on a connection that can only pair.
+2. Device A sends a commitment: a hash of its random number and both keys.
+3. Device B sends its own random number.
+4. A reveals its number, and B checks it against the commitment.
+5. Both calculate a 6-digit code from both keys and both numbers.
+6. The user checks that the codes match and confirms on **both** devices.
+
+The commitment stops an attacker from trying numbers until the codes match. Bluetooth numeric comparison uses the same idea.
+
+### Transfer
+```mermaid
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+    S->>R: TLS 1.3, both check saved keys
+    S->>R: Hello (protocol version)
+    R->>S: Hello
+    S->>R: Offer (names, sizes, types)
+    Note over R: User accepts or rejects
+    R->>S: Accept
+    loop Each file
+        S->>R: File start
+        S->>R: Data chunks
+        S->>R: File end + SHA-256
+        R->>S: Verified
+    end
+    S->>R: Complete
+```
+
+- Every message starts with its type and length. Lengths over the limit are refused.
+- Data is written to a partial file. It becomes the final file only after SHA-256 matches.
+- The receiver checks free space before accepting.
+- Either side can cancel at any time.
+
+### Resume
+1. The sender reconnects with the same transfer ID. Only the same paired device, with an unchanged list of files, is allowed.
+2. The receiver reports how many bytes it has for each file.
+3. Both hash the part already sent, so the final SHA-256 covers the whole file.
+4. Sending continues from that position. If the original file changed, that file starts again.
+5. Unfinished transfers expire after 7 days, and their partial files are deleted.
+
+## 4. Screens
+
+| Screen | Shows |
+|---|---|
+| Devices (home) | Paired and nearby devices, with help when none are found |
+| Pair | QR code, scanner or matching code |
+| Send | Chosen files, total size, and the receiving device |
+| Incoming | Sender, file names, sizes, Accept and Reject |
+| Transfer | Progress, speed, time left, Cancel and Resume |
+| History | Past transfers, with Open |
+| Settings | Device name, save folder and paired devices |
+
+**First time:** open → allow local network → choose a device → pair → send.
+**After that:** open → tap a device → choose files → send.
+
+Phones use bottom navigation. Laptops use a side bar and support dragging files into the window.
+
+## 5. Phases
+
+### Where to test
+
+| Setup | Good for | Cannot prove |
+|---|---|---|
+| Android emulator and Mac | TLS, sending, receiving, progress, cancel, resume and UI | Real Wi-Fi, speed, battery limits |
+| Two desktop windows on the Mac | Discovery, matching codes, laptop to laptop | Windows |
+| iPhone simulator | That the shared UI still works on iPhone | File transfer, which has no iPhone code in version 1 |
+
+The emulator is behind its own virtual router. It reaches the Mac at `10.0.2.2`. For the Mac to reach the emulator, forward a port first: `adb forward tcp:<port> tcp:<port>`.
+
+**Real device checkpoints:** an Android phone by the end of Phase 6 (discovery) and again in Phase 9 (background transfers). A Windows laptop before Phase 14 (release), and earlier if possible.
+
+
+Each phase ends with something to run, a learning note, interview questions and an exercise. The owner approves each one before it starts.
+
+### Part A: Prove it works
+
+**Phase 0: Clean foundation**
+- Build: apply the decisions above, add `jvmCommonMain`, and create the first core modules.
+- Learn: source sets, targets, `expect`/`actual`, Gradle modules, version catalogs.
+- Test: the start screen runs on Android and desktop, showing a value from `jvmCommonMain`.
+
+**Phase 1: One file from Android to a laptop over TLS** (your Milestone 1)
+- Build, in three reviews: (a) a TLS connection tested on the laptop alone, (b) the phone connecting by typed address with a fingerprint check, (c) sending one file with a very basic UI. Includes the Android 17 permission, simple safe file names and SHA-256.
+- Learn: sockets, TLS, certificates, streaming, coroutines for blocking work.
+- Test: send a photo and a file over 4 GB from the Android emulator to the Mac. Memory use stays steady and the hashes match. Repeat with a packaged Mac app.
+
+### Part B: Build it properly
+
+**Phase 2: App structure and design system**
+- Build: theme, navigation, dependency injection, and the Devices screen with sample data.
+- Learn: composition and recomposition, state hoisting, view models, `StateFlow`, Koin.
+- Test: move between screens on both platforms, in light and dark mode.
+
+**Phase 3: Real protocol**
+- Build: message format, limits, transfer states, and Accept/Reject.
+- Learn: state machines, sealed types, serialization, test-driven development.
+- Test: reject a file and confirm nothing is saved. Tests send broken and oversized messages.
+
+**Phase 4: Device identity and QR pairing**
+- Build: saved keys, the paired-device database, QR display and scanning.
+- Learn: public keys, mutual TLS, key pinning, Android Keystore, Room.
+- Test: pair once, restart both apps, and send without pairing again. An unpaired device is refused.
+
+**Phase 5: Matching code and unpairing**
+- Build: 6-digit pairing and removing a device.
+- Learn: man-in-the-middle attacks, commitments, secure random numbers.
+- Test: a simulated attacker gets a different code. A removed device can't connect.
+
+**Phase 6: Automatic discovery**
+- Build: NsdManager on Android and JmDNS on desktop, behind one interface.
+- Learn: mDNS, `callbackFlow`, permissions, interface versus `expect`/`actual`.
+- Test: devices appear and disappear by themselves. Refusing the permission shows clear help.
+
+### Part C: Complete the features
+
+**Phase 7: Many files, both directions**
+- Build: multiple selection, laptop to phone, phone to phone, and duplicate names.
+- Learn: file URIs, MediaStore, storage rules, use cases.
+- Test: send 500 small files and one large file each way.
+
+**Phase 8: Progress, speed and cancel**
+- Build: smooth progress, speed, time left and clean cancellation.
+- Learn: `Flow` operators, structured concurrency, avoiding needless recomposition.
+- Test: cancel from each side. No sockets or partial files are left behind.
+
+**Phase 9: Android background transfers**
+- Build: foreground service, progress notification, and optionally the Android Share menu.
+- Learn: Android lifecycle, service types, notifications, process death.
+- Test: lock the phone during a large transfer, and it finishes.
+
+**Phase 10: Resume**
+- Build: saved transfer state and the resume steps.
+- Learn: idempotency, offsets, retries, handling failure.
+- Test: turn off Wi-Fi at 50%, force-close the app, resume, and the hash matches.
+
+**Phase 11: History and settings**
+- Build: history, device name and desktop save folder.
+- Learn: Room queries as `Flow`, database migrations, DataStore.
+- Test: history survives a restart, and a new save folder is used.
+
+### Part D: Make it professional
+
+**Phase 12: UI polish**
+- Build: animations, drag and drop, phone and laptop layouts, empty and error states, accessibility.
+- Learn: animation, adaptive layouts, semantics, Compose performance tools.
+- Test: use the whole app with a screen reader, large text, and only a keyboard on desktop.
+
+**Phase 13: Security and reliability review**
+- Build: attack tests, long transfers, slow networks and full disks. Fix what they find.
+- Learn: threat modelling, path traversal, fuzz testing, profiling.
+- Test: every rule in the Security section of `CLAUDE.md` has a test that proves it.
+
+**Phase 14: Release**
+- Build: automatic build checks, a signed Android build, Mac and Windows installers, and a README with screenshots.
+- Learn: app signing, code shrinking, CI, packaging. Each desktop installer is built on its own system.
+- Test: install and use it on a computer that has no development tools.
+
+**Phase 15: Interview preparation**
+- Build: one-page architecture summary, a 2-minute project pitch and a question bank from all phases.
+- Practice: mock interviews on KMP, Compose, coroutines, security and system design.
+
+**Later:** iPhone app, then internet transfer.
+
+## 6. Main risks
+
+| Risk | Test early by |
+|---|---|
+| The network blocks device-to-device traffic | First real-device checkpoint: try home Wi-Fi, a phone hotspot and a guest network |
+| macOS or Windows blocks the app | Mac in Phase 1, with a packaged app and not only one run from Gradle. Windows as soon as a laptop is available. |
+| TLS with Android Keystore keys fails on some versions | Phase 1: test on Android 10 and Android 17 emulators |
+| `jvmCommonMain` conflicts with the Android plugin | Phase 0: prove it before building on it |
+| The phone stops long transfers | Phase 9: locked phone, battery saver, and phones from different makers |
+| Resume creates damaged files | Phase 10: interrupt at random points and compare hashes |
+| Discovery is unreliable | Phase 6: always keep QR and typed address as a backup |
+| Too much structure slows learning | Review after Phase 3, and merge modules that don't help |

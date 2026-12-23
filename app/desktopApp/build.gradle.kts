@@ -17,12 +17,16 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "com.manish.subah.free_file_sharing.MainKt"
+        mainClass = "com.manishsubah.freesetu.MainKt"
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "com.manish.subah.free_file_sharing"
+            packageName = "FreeSetu"
             packageVersion = "1.0.0"
+
+            macOS {
+                bundleID = "com.manishsubah.freesetu"
+            }
         }
     }
 }

@@ -20,7 +20,7 @@ dependencies {
 }
 
 android {
-    namespace = "com.manish.subah.free_file_sharing"
+    namespace = "com.manishsubah.freesetu"
     compileSdk {
         version = release(libs.versions.android.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.manish.subah.free_file_sharing"
+        applicationId = "com.manishsubah.freesetu"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1

@@ -1,4 +1,4 @@
-rootProject.name = "Free_file_sharing"
+rootProject.name = "FreeSetu"
 
 pluginManagement {
     repositories {
@@ -34,5 +34,5 @@ plugins {
 include(":app:androidApp")
 include(":app:desktopApp")
 include(":app:shared")
-include(":core")
-include(":server")
+include(":core:domain")
+include(":core:network")
