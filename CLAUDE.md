@@ -60,7 +60,7 @@ Apply these where they solve a real problem. An interface with one implementatio
 - Use `val`, immutable data classes, and sealed types for states and errors. Avoid `!!`.
 - Use structured concurrency. Never use `GlobalScope`. Inject dispatchers so tests can control them.
 - Always rethrow `CancellationException`.
-- Close every socket and stream, including on failure or cancel.
+- Close every socket and stream, including on failure or cancel. Close TLS sockets off the main thread, because closing sends data.
 - Hoist state. Collect flows with the lifecycle in mind. Give lazy list items stable keys.
 - Put user-visible text in Compose resources, not in code.
 - Every screen handles loading, empty, error and success. Support dark theme, large text and screen readers.

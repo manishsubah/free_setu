@@ -12,11 +12,13 @@
 
 ## Read the code in this order
 
+The `TransportSecurity` files and the start screen were a small demo. Phase 1 replaced them with the real connection. To see them, open the Phase 0 commit in git. The exercise below also belongs to that commit.
+
 1. [settings.gradle.kts](../../settings.gradle.kts): the list of modules
-2. [TransportSecurity.kt](../../core/domain/src/commonMain/kotlin/com/manishsubah/freesetu/core/domain/TransportSecurity.kt): the interface, with no platform code
-3. [TransportSecurityFactory.kt](../../core/network/src/commonMain/kotlin/com/manishsubah/freesetu/core/network/TransportSecurityFactory.kt): the `expect` function
-4. [TransportSecurityFactory.jvmCommon.kt](../../core/network/src/jvmCommonMain/kotlin/com/manishsubah/freesetu/core/network/TransportSecurityFactory.jvmCommon.kt): one `actual` for both Android and desktop
-5. [TransportSecurityFactory.ios.kt](../../core/network/src/iosMain/kotlin/com/manishsubah/freesetu/core/network/TransportSecurityFactory.ios.kt): the iPhone placeholder
+2. `TransportSecurity.kt`: the interface, with no platform code
+3. `TransportSecurityFactory.kt`: the `expect` function
+4. `TransportSecurityFactory.jvmCommon.kt`: one `actual` for both Android and desktop
+5. `TransportSecurityFactory.ios.kt`: the iPhone placeholder
 6. [core/network/build.gradle.kts](../../core/network/build.gradle.kts): where `jvmCommon` is set up
 7. [App.kt](../../app/shared/src/commonMain/kotlin/com/manishsubah/freesetu/App.kt): the shared screen
 8. [MainActivity.kt](../../app/androidApp/src/main/kotlin/com/manishsubah/freesetu/MainActivity.kt) and [main.kt](../../app/desktopApp/src/main/kotlin/com/manishsubah/freesetu/main.kt): the launchers

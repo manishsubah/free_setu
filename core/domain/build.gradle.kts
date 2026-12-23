@@ -20,5 +20,14 @@ kotlin {
         compilerOptions {
             jvmTarget = JvmTarget.JVM_11
         }
+        withHostTest {}
+    }
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.kotlinx.coroutinesCore)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
     }
 }

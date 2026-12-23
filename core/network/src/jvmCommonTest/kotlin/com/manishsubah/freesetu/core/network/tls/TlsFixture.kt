@@ -1,0 +1,44 @@
+package com.manishsubah.freesetu.core.network.tls
+
+import com.manishsubah.freesetu.core.domain.PeerAddress
+import com.manishsubah.freesetu.core.network.transfer.TlsFileSender
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import java.net.InetSocketAddress
+import kotlin.test.assertIs
+
+/** A phone and a laptop that already trust each other, connected by real TLS on this device. */
+internal class TlsFixture {
+    val laptop = newTestIdentity()
+    val phone = newTestIdentity()
+    val stranger = newTestIdentity()
+
+    fun sender() = TlsFileSender(TlsPeerConnector(Dispatchers.IO) { phone }, Dispatchers.IO)
+
+    /** Connects as the phone, but leaves every message to the test. */
+    suspend fun connect(address: PeerAddress): SecureConnection {
+        val result = TlsClient(phone, Dispatchers.IO)
+            .connect(InetSocketAddress(address.host, address.port), laptop.fingerprint)
+        return assertIs<ConnectionResult.Connected>(result).connection.also { it.greetAsClient() }
+    }
+
+    suspend fun withServer(
+        onConnection: suspend (SecureConnection) -> Unit,
+        test: suspend (PeerAddress) -> Unit,
+    ) = coroutineScope {
+        val server = TlsServer(
+            address = InetSocketAddress("127.0.0.1", 0),
+            identity = laptop,
+            isTrusted = { it == phone.fingerprint },
+            ioDispatcher = Dispatchers.IO,
+        )
+        val serving = launch { server.serve(onConnection) }
+        try {
+            test(PeerAddress("127.0.0.1", server.port))
+        } finally {
+            serving.cancelAndJoin()
+        }
+    }
+}

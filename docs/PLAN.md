@@ -1,6 +1,6 @@
 # Project plan
 
-**Status: approved on 23 December 2026. Phase 0 is built and waiting for review.**
+**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is built and waiting for review.**
 
 Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
 
@@ -202,7 +202,7 @@ Each phase ends with something to run, a learning note, interview questions and 
 - Test: the start screen runs on Android and desktop, showing a value from `jvmCommonMain`.
 
 **Phase 1: One file from Android to a laptop over TLS** (your Milestone 1)
-- Build, in three reviews: (a) a TLS connection tested on the laptop alone, (b) the phone connecting by typed address with a fingerprint check, (c) sending one file with a very basic UI. Includes the Android 17 permission, simple safe file names and SHA-256.
+- Build, in three reviews: (a) a TLS connection tested on the laptop alone, (b) the phone connecting by typed address, with a key check on both screens, (c) sending one file with a very basic UI. Includes the Android 17 permission, simple safe file names, SHA-256, and a basic Accept/Decline.
 - Learn: sockets, TLS, certificates, streaming, coroutines for blocking work.
 - Test: send a photo and a file over 4 GB from the Android emulator to the Mac. Memory use stays steady and the hashes match. Repeat with a packaged Mac app.
 
@@ -214,7 +214,7 @@ Each phase ends with something to run, a learning note, interview questions and 
 - Test: move between screens on both platforms, in light and dark mode.
 
 **Phase 3: Real protocol**
-- Build: message format, limits, transfer states, and Accept/Reject.
+- Build: the full message format, limits, transfer states, and Accept/Reject for several files.
 - Learn: state machines, sealed types, serialization, test-driven development.
 - Test: reject a file and confirm nothing is saved. Tests send broken and oversized messages.
 

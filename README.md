@@ -17,7 +17,13 @@ Desktop:
 ## Test
 
 ```bash
-./gradlew :core:network:jvmTest :core:network:testAndroidHostTest :app:shared:jvmTest :app:shared:testAndroidHostTest
+./gradlew :core:domain:jvmTest :core:storage:jvmTest :core:network:jvmTest :app:shared:jvmTest :app:shared:testAndroidHostTest
+```
+
+With an Android emulator running:
+
+```bash
+./gradlew :core:network:connectedAndroidDeviceTest
 ```
 
 ## Modules
