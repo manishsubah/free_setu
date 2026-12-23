@@ -1,0 +1,6 @@
+<resources>
+    <!-- Shown for a moment before Compose starts. The color matches the background in Color.kt. -->
+    <style name="Theme.FreeSetu" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F4FBF8</item>
+    </style>
+</resources>

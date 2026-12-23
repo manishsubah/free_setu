@@ -1,0 +1,28 @@
+package com.manishsubah.freesetu.navigation
+
+import com.manishsubah.freesetu.resources.Res
+import com.manishsubah.freesetu.resources.devices
+import com.manishsubah.freesetu.resources.settings
+import com.manishsubah.freesetu.resources.tab_devices
+import com.manishsubah.freesetu.resources.tab_settings
+import kotlinx.serialization.Serializable
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+
+/** Every screen of the app. Serializable, so Android can restore the open screen after it stops the app. */
+sealed interface Route
+
+@Serializable
+data object DevicesRoute : Route
+
+@Serializable
+data object ConnectRoute : Route
+
+@Serializable
+data object SettingsRoute : Route
+
+/** The screens in the navigation bar. */
+enum class Tab(val route: Route, val label: StringResource, val icon: DrawableResource) {
+    Devices(DevicesRoute, Res.string.tab_devices, Res.drawable.devices),
+    Settings(SettingsRoute, Res.string.tab_settings, Res.drawable.settings),
+}

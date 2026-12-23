@@ -18,10 +18,13 @@ internal class TlsFixture {
     fun sender() = TlsFileSender(TlsPeerConnector(Dispatchers.IO) { phone }, Dispatchers.IO)
 
     /** Connects as the phone, but leaves every message to the test. */
-    suspend fun connect(address: PeerAddress): SecureConnection {
+    suspend fun connect(address: PeerAddress): SecureConnection =
+        connectWithoutGreeting(address).also { it.greetAsClient() }
+
+    suspend fun connectWithoutGreeting(address: PeerAddress): SecureConnection {
         val result = TlsClient(phone, Dispatchers.IO)
             .connect(InetSocketAddress(address.host, address.port), laptop.fingerprint)
-        return assertIs<ConnectionResult.Connected>(result).connection.also { it.greetAsClient() }
+        return assertIs<ConnectionResult.Connected>(result).connection
     }
 
     suspend fun withServer(

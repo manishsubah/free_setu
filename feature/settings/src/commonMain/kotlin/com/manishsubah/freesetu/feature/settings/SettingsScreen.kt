@@ -1,0 +1,39 @@
+package com.manishsubah.freesetu.feature.settings
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
+import com.manishsubah.freesetu.core.designsystem.component.KeyText
+import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
+import com.manishsubah.freesetu.core.designsystem.component.Panel
+import com.manishsubah.freesetu.core.designsystem.component.PanelTitle
+import com.manishsubah.freesetu.core.designsystem.component.ScreenColumn
+import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
+import com.manishsubah.freesetu.feature.settings.resources.Res
+import com.manishsubah.freesetu.feature.settings.resources.key_failed
+import com.manishsubah.freesetu.feature.settings.resources.loading_key
+import com.manishsubah.freesetu.feature.settings.resources.own_key
+import com.manishsubah.freesetu.feature.settings.resources.own_key_help
+import com.manishsubah.freesetu.feature.settings.resources.settings_title
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    ScreenColumn {
+        ScreenTitle(stringResource(Res.string.settings_title))
+        when (val current = state) {
+            SettingsUiState.Loading -> LoadingMessage(stringResource(Res.string.loading_key))
+            SettingsUiState.Failed -> ErrorMessage(stringResource(Res.string.key_failed))
+            is SettingsUiState.Ready -> Panel {
+                PanelTitle(stringResource(Res.string.own_key))
+                KeyText(current.ownKey.hex)
+                Text(stringResource(Res.string.own_key_help), textAlign = TextAlign.Center)
+            }
+        }
+    }
+}

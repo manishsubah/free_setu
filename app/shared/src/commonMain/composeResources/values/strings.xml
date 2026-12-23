@@ -1,54 +1,6 @@
 <resources>
+    <string name="tab_devices">Devices</string>
+    <string name="tab_settings">Settings</string>
+    <string name="connect_by_address">Connect by address</string>
     <string name="unsupported">Sending files is not available on %1$s yet.</string>
-
-    <string name="progress">%1$s of %2$s</string>
-    <string name="own_key">This device’s key</string>
-
-    <string name="connect_title">Connect to a laptop</string>
-    <string name="connect_help">Open Free Setu on the laptop and type the address it shows.</string>
-    <string name="address_label">Laptop address</string>
-    <string name="address_invalid">Type an address like 192.168.1.5</string>
-    <string name="connect">Connect</string>
-    <string name="connecting">Connecting…</string>
-    <string name="check_laptop_key">Is this the key shown on the laptop? If any part is different, do not continue.</string>
-    <string name="key_matches">It matches</string>
-    <string name="key_differs">It is different</string>
-    <string name="not_accepted">The laptop has not accepted this phone yet. Press Allow on the laptop, then try again.</string>
-    <string name="try_again">Try again</string>
-    <string name="connected">Secure connection works</string>
-    <string name="unreachable">No answer. Check the address, and that both devices are on the same Wi-Fi.</string>
-    <string name="failed">The devices could not make a secure connection.</string>
-    <string name="permission_needed">Free Setu needs local network access to find your laptop. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
-    <string name="choose_file">Choose a file</string>
-    <string name="cancel">Cancel</string>
-    <string name="opening_file">Opening the file…</string>
-    <string name="waiting_for_answer">Press Accept on the laptop to receive %1$s</string>
-    <string name="sending">Sending %1$s</string>
-    <string name="sent">Sent %1$s</string>
-    <string name="send_declined">The laptop declined the file.</string>
-    <string name="send_busy">The laptop is busy with another file. Try again soon.</string>
-    <string name="send_no_space">The laptop does not have enough free space.</string>
-    <string name="send_unreadable">This file could not be read, or it changed while it was being sent. Copy it to this phone and try again.</string>
-    <string name="send_not_saved">The laptop could not save the file. Try again.</string>
-    <string name="send_interrupted">The transfer stopped before it finished. Try again.</string>
-
-    <string name="receive_title">Ready to receive</string>
-    <string name="starting">Starting…</string>
-    <string name="address_help">Type this address on the phone:</string>
-    <string name="address_emulator">On the Android emulator, use %1$s</string>
-    <string name="no_network">This computer is not connected to a network.</string>
-    <string name="check_phone_key">A phone wants to connect. Is this the key shown on the phone?</string>
-    <string name="allow">Allow</string>
-    <string name="refuse">Refuse</string>
-    <string name="phone_connected">Phone connected securely</string>
-    <string name="file_offered">The phone wants to send you a file</string>
-    <string name="accept">Accept</string>
-    <string name="decline">Decline</string>
-    <string name="receiving">Receiving %1$s</string>
-    <string name="received">Saved %1$s in Downloads, Free Setu</string>
-    <string name="receive_interrupted">%1$s stopped before it finished. Nothing was saved.</string>
-    <string name="receive_damaged">%1$s was damaged on the way. Nothing was saved.</string>
-    <string name="receive_no_space">There is not enough free space for %1$s.</string>
-    <string name="receive_cannot_save">%1$s could not be saved.</string>
-    <string name="listen_failed">Could not start listening for phones.</string>
 </resources>

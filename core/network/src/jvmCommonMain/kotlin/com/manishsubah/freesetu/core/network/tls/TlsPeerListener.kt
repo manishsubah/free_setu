@@ -27,7 +27,7 @@ class TlsPeerListener(
 
     override fun listen(
         isTrusted: (KeyFingerprint) -> Boolean,
-        shouldAccept: suspend (FileOffer) -> Boolean,
+        shouldAccept: suspend (List<FileOffer>) -> Boolean,
     ): Flow<ListenerEvent> = channelFlow {
         val receiver = FileReceiver(sink, shouldAccept, onEvent = { send(it) })
         openServer(isTrusted, onRefused = { trySend(ListenerEvent.Refused(it)) }).use { server ->

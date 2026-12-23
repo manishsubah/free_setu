@@ -9,13 +9,27 @@ import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.OpenFile
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.ReceiveFailure
+import com.manishsubah.freesetu.core.domain.ReceivedFile
 import com.manishsubah.freesetu.core.domain.Refusal
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import com.manishsubah.freesetu.core.domain.SendEvent
 import com.manishsubah.freesetu.core.domain.SendOutcome
+import com.manishsubah.freesetu.core.domain.SendProblem
+import com.manishsubah.freesetu.core.domain.SentFile
+import com.manishsubah.freesetu.core.domain.TransferProgress
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.network.tls.TlsFixture
 import com.manishsubah.freesetu.core.network.tls.greetAsServer
+import com.manishsubah.freesetu.core.protocol.Answer
+import com.manishsubah.freesetu.core.protocol.Complete
+import com.manishsubah.freesetu.core.protocol.Decision
+import com.manishsubah.freesetu.core.protocol.FileEnd
+import com.manishsubah.freesetu.core.protocol.FileResult
+import com.manishsubah.freesetu.core.protocol.FileStart
+import com.manishsubah.freesetu.core.protocol.FrameHeader
+import com.manishsubah.freesetu.core.protocol.MessageCodec
+import com.manishsubah.freesetu.core.protocol.Offer
+import com.manishsubah.freesetu.core.protocol.Side
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,13 +58,14 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class FileTransferTest {
 
     private val tls = TlsFixture()
     private val sink = MemorySink()
     private val events = Channel<ListenerEvent>(Channel.UNLIMITED)
-    private val offers = ConcurrentLinkedQueue<FileOffer>()
+    private val offers = ConcurrentLinkedQueue<List<FileOffer>>()
 
     // Normal use
 
@@ -58,18 +73,18 @@ class FileTransferTest {
     fun aFileArrivesUnchanged() = transferTest {
         val content = Random(seed = 1).nextBytes(3 * CHUNK_SIZE + 17)
         withReceiver { address ->
-            val seen = tls.sender().send(address, tls.laptop.fingerprint, MemoryFile("photo.jpg", content)).toList()
-            assertEquals(SendEvent.WaitingForAnswer("photo.jpg"), seen.first())
-            assertEquals(SendEvent.Finished(SendOutcome.Sent("photo.jpg")), seen.last())
+            val seen = tls.sender().send(address, tls.laptop.fingerprint, listOf(MemoryFile("photo.jpg", content))).toList()
+            assertEquals(SendEvent.WaitingForAnswer(listOf("photo.jpg")), seen.first())
+            assertEquals(SendEvent.Finished(sent("photo.jpg")), seen.last())
         }
-        assertEquals(listOf(FileOffer(SafeFileName.from("photo.jpg"), content.size.toLong())), offers.toList())
+        assertEquals(listOf(FileOffer(SafeFileName.from("photo.jpg"), content.size.toLong())), offers.single())
         assertContentEquals(content, sink.saved.getValue("photo.jpg"))
-        assertEquals(ListenerEvent.Received("photo.jpg"), lastEvent())
+        assertEquals(ListenerEvent.Finished(listOf(ReceivedFile("photo.jpg"))), lastEvent())
     }
 
     @Test
     fun anEmptyFileArrives() = transferTest {
-        withReceiver { assertEquals(SendOutcome.Sent("empty"), send(it, MemoryFile("empty", ByteArray(0)))) }
+        withReceiver { assertEquals(sent("empty"), send(it, MemoryFile("empty", ByteArray(0)))) }
         assertContentEquals(ByteArray(0), sink.saved.getValue("empty"))
     }
 
@@ -86,7 +101,7 @@ class FileTransferTest {
     @Test
     fun nothingIsWrittenWhileTheUserDecides() = transferTest {
         withReceiver(shouldAccept = { assertEquals(0, sink.created); true }) {
-            assertEquals(SendOutcome.Sent("a.txt"), send(it, smallFile()))
+            assertEquals(sent("a.txt"), send(it, smallFile()))
         }
     }
 
@@ -107,7 +122,7 @@ class FileTransferTest {
             asked.await()
             assertEquals(SendOutcome.Refused(Refusal.Busy), send(address, smallFile()))
             answer.complete(true)
-            assertEquals(SendOutcome.Sent("a.txt"), first.await())
+            assertEquals(sent("a.txt"), first.await())
         }
     }
 
@@ -115,23 +130,23 @@ class FileTransferTest {
     fun aFullDiskIsReportedToBothSides() = transferTest {
         sink.hasSpace = false
         withReceiver { assertEquals(SendOutcome.Refused(Refusal.NotEnoughSpace), send(it, smallFile())) }
-        assertEquals(ListenerEvent.ReceiveFailed("a.txt", ReceiveFailure.NotEnoughSpace), lastEvent())
+        assertEquals(failed("a.txt", ReceiveFailure.NotEnoughSpace), lastEvent())
         assertEquals(0, sink.created)
     }
 
     @Test
     fun aFolderThatCannotBeWrittenIsReportedToBothSides() = transferTest {
         sink.canCreate = false
-        withReceiver { assertEquals(SendOutcome.NotSaved, send(it, smallFile())) }
-        assertEquals(ListenerEvent.ReceiveFailed("a.txt", ReceiveFailure.CannotSave), lastEvent())
+        withReceiver { assertEquals(SendOutcome.Refused(Refusal.CannotSave), send(it, smallFile())) }
+        assertEquals(failed("a.txt", ReceiveFailure.CannotSave), lastEvent())
     }
 
     @Test
     fun aDiskErrorDuringTheTransferLeavesNothing() = transferTest {
         sink.failAfterBytes = CHUNK_SIZE
         withReceiver {
-            assertEquals(SendOutcome.Interrupted, send(it, MemoryFile("big", ByteArray(200 * CHUNK_SIZE))))
-            assertEquals(ListenerEvent.ReceiveFailed("big", ReceiveFailure.CannotSave), awaitFailure())
+            assertEquals(notSent("big", SendProblem.Interrupted), send(it, MemoryFile("big", ByteArray(200 * CHUNK_SIZE))))
+            assertEquals(failed("big", ReceiveFailure.CannotSave), awaitFailure())
         }
         sink.assertNothingLeft()
     }
@@ -143,8 +158,8 @@ class FileTransferTest {
         withReceiver { address ->
             for (claimedSize in listOf(5L, 500_000L)) {
                 val file = MemoryFile("a.txt", ByteArray(100_000), claimedSize)
-                assertEquals(SendOutcome.FileUnreadable, send(address, file))
-                assertEquals(ListenerEvent.ReceiveFailed("a.txt", ReceiveFailure.Interrupted), awaitFailure())
+                assertEquals(notSent("a.txt", SendProblem.Unreadable), send(address, file))
+                assertEquals(failed("a.txt", ReceiveFailure.Unreadable), awaitFailure())
             }
         }
         sink.assertNothingLeft()
@@ -152,7 +167,7 @@ class FileTransferTest {
 
     @Test
     fun aFileThatCannotBeOpenedIsReported() = transferTest {
-        withReceiver { assertEquals(SendOutcome.FileUnreadable, send(it, FileSource { throw IOException("Gone") })) }
+        withReceiver { assertEquals(notSent(null, SendProblem.Unreadable), send(it, FileSource { throw IOException("Gone") })) }
         assertTrue(offers.isEmpty())
     }
 
@@ -160,13 +175,13 @@ class FileTransferTest {
     fun cancellingStopsBothSidesAndLeavesNothing() = transferTest {
         withReceiver { address ->
             val endless = EndlessFile()
-            tls.sender().send(address, tls.laptop.fingerprint, endless).first {
+            tls.sender().send(address, tls.laptop.fingerprint, listOf(endless)).first {
                 it is SendEvent.Sending && it.progress.doneBytes > 0
             }
             assertTrue(endless.isClosed)
-            assertEquals(ListenerEvent.ReceiveFailed("endless", ReceiveFailure.Interrupted), awaitFailure())
+            assertEquals(failed("endless", ReceiveFailure.Cancelled), awaitFailure())
             // The receiver is free again.
-            assertEquals(SendOutcome.Sent("a.txt"), send(address, smallFile()))
+            assertEquals(sent("a.txt"), send(address, smallFile()))
         }
         assertEquals(setOf("a.txt"), sink.saved.keys)
     }
@@ -177,8 +192,10 @@ class FileTransferTest {
         val frozen = CompletableDeferred<Unit>()
         tls.withServer(onConnection = {
             it.greetAsServer()
-            it.input.readOffer()
-            it.output.writeAnswer(Answer.Accepted)
+            TransferChannel(it, Side.Receiver).run {
+                receiveMessage()
+                send(Answer(Decision.Accepted))
+            }
             frozen.complete(Unit)
             awaitCancellation()
         }) { address ->
@@ -192,95 +209,243 @@ class FileTransferTest {
     @Test
     fun aStrangersReceiverGetsNothing() = transferTest {
         withReceiver { address ->
-            val outcome = tls.sender().send(address, tls.stranger.fingerprint, smallFile()).last()
+            val outcome = tls.sender().send(address, tls.stranger.fingerprint, listOf(smallFile())).last()
             val problem = ConnectOutcome.UntrustedPeer(tls.laptop.fingerprint)
             assertEquals(SendEvent.Finished(SendOutcome.NotConnected(problem)), outcome)
         }
         assertTrue(offers.isEmpty())
     }
 
+    // Several files
+
+    @Test
+    fun severalFilesArriveInOneTransfer() = transferTest {
+        val files = List(5) { MemoryFile("$it.bin", Random(it).nextBytes(it * CHUNK_SIZE)) }
+        withReceiver { address ->
+            val seen = tls.sender().send(address, tls.laptop.fingerprint, files).toList()
+            assertEquals(SendEvent.Finished(sent(*files.map { it.name }.toTypedArray())), seen.last())
+        }
+        assertEquals(files.map { it.name }, offers.single().map { it.name.value })
+        files.forEach { assertContentEquals(it.content, sink.saved.getValue(it.name)) }
+    }
+
+    @Test
+    fun progressCountsAllFilesTogether() = transferTest {
+        val files = List(3) { MemoryFile("$it", ByteArray(200 * CHUNK_SIZE)) }
+        val total = 3L * 200 * CHUNK_SIZE
+        withReceiver { address ->
+            val seen = tls.sender().send(address, tls.laptop.fingerprint, files).toList()
+                .filterIsInstance<SendEvent.Sending>().map { it.progress }
+            assertEquals(TransferProgress("0", fileNumber = 1, fileCount = 3, doneBytes = 0, totalBytes = total), seen.first())
+            assertEquals(seen.map { it.doneBytes }.sorted(), seen.map { it.doneBytes })
+            seen.forEach { assertTrue(it.doneBytes in (it.fileNumber - 1) * total / 3..it.fileNumber * total / 3, "$it") }
+        }
+    }
+
+    @Test
+    fun oneBadFileDoesNotStopTheOthers() = transferTest {
+        val files = listOf(
+            smallFile("first"),
+            FileSource { throw IOException("Gone") },
+            MemoryFile("shrinks", ByteArray(5), claimedSize = 500_000),
+            smallFile("last"),
+        )
+        withReceiver { address ->
+            val expected = SendOutcome.Done(
+                listOf(
+                    SentFile("first"),
+                    SentFile(null, SendProblem.Unreadable),
+                    SentFile("shrinks", SendProblem.Unreadable),
+                    SentFile("last"),
+                ),
+            )
+            assertEquals(expected, send(address, files))
+        }
+        assertEquals(setOf("first", "last"), sink.saved.keys)
+        val received = listOf(ReceivedFile("first"), ReceivedFile("shrinks", ReceiveFailure.Unreadable), ReceivedFile("last"))
+        assertEquals(ListenerEvent.Finished(received), awaitFailure())
+    }
+
+    @Test
+    fun savedFilesStayWhenTheRestIsCancelled() = transferTest {
+        withReceiver { address ->
+            tls.sender().send(address, tls.laptop.fingerprint, listOf(smallFile(), EndlessFile(Long.MAX_VALUE / 2))).first {
+                it is SendEvent.Sending && it.progress.fileNumber == 2
+            }
+            val received = listOf(ReceivedFile("a.txt"), ReceivedFile("endless", ReceiveFailure.Cancelled))
+            assertEquals(ListenerEvent.Finished(received), awaitFailure())
+        }
+        assertEquals(setOf("a.txt"), sink.saved.keys)
+    }
+
+    /** Without tcpNoDelay this takes more than 20 seconds on Android. On a Mac it makes no difference. */
+    @Test
+    fun hundredsOfSmallFilesAreFast() = transferTest {
+        val files = List(500) { smallFile("$it.txt") }
+        val time = withReceiverTimed { assertEquals(sent(*files.map { it.name }.toTypedArray()), send(it, files)) }
+        assertEquals(500, sink.saved.size)
+        assertTrue(time < 10.seconds, "Took $time")
+    }
+
+    @Test
+    fun cancellingWhileTheUserDecidesIsReported() = transferTest {
+        val answer = CompletableDeferred<Boolean>()
+        withReceiver(shouldAccept = { answer.await() }) { address ->
+            tls.sender().send(address, tls.laptop.fingerprint, listOf(smallFile())).first { it is SendEvent.WaitingForAnswer }
+            answer.complete(true)
+            val failure = assertIs<ListenerEvent.Finished>(awaitFailure()).files.single().failure
+            // The answer can reach a connection that is already closed, and then the reason is lost.
+            assertTrue(failure == ReceiveFailure.Cancelled || failure == ReceiveFailure.Interrupted, "$failure")
+        }
+        sink.assertNothingLeft()
+    }
+
     // Attacks from a device that is trusted, but sends bad data
 
     @Test
-    fun aDamagedFileIsNotSaved() = transferTest {
+    fun aDamagedFileIsNotSavedAndTheNextOneStillArrives() = transferTest {
         withReceiver { address ->
             tls.connect(address).use {
-                it.output.writeOffer("a.txt", 5)
-                assertEquals(Answer.Accepted, it.input.readAnswer())
-                it.output.write("hello".encodeToByteArray() + ByteArray(32))
-                assertEquals(TransferResult.NotSaved, it.input.readResult())
+                TransferChannel(it, Side.Sender).run {
+                    send(offer("bad.txt" to 5, "empty.txt" to 0))
+                    assertEquals(Answer(Decision.Accepted), receiveMessage())
+                    send(FileStart(0))
+                    sendData("hello".encodeToByteArray(), 5)
+                    send(FileEnd("0".repeat(64)))
+                    assertEquals(FileResult(isSaved = false), receiveMessage())
+                    send(FileStart(1))
+                    send(FileEnd(FileHash().finish()))
+                    assertEquals(FileResult(isSaved = true), receiveMessage())
+                    send(Complete)
+                }
             }
-            assertEquals(ListenerEvent.ReceiveFailed("a.txt", ReceiveFailure.Damaged), awaitFailure())
+            val received = listOf(ReceivedFile("bad.txt", ReceiveFailure.Damaged), ReceivedFile("empty.txt"))
+            assertEquals(ListenerEvent.Finished(received), awaitFailure())
         }
-        sink.assertNothingLeft()
+        assertEquals(setOf("empty.txt"), sink.saved.keys)
     }
 
     @Test
     fun aTransferThatStopsEarlyIsNotSaved() = transferTest {
         withReceiver { address ->
             tls.connect(address).use {
-                it.output.writeOffer("a.txt", 5)
-                it.input.readAnswer()
-                it.output.write("hel".encodeToByteArray())
+                TransferChannel(it, Side.Sender).run {
+                    send(offer("a.txt" to 5))
+                    receiveMessage()
+                    send(FileStart(0))
+                    sendData("hel".encodeToByteArray(), 3)
+                }
             }
-            assertEquals(ListenerEvent.ReceiveFailed("a.txt", ReceiveFailure.Interrupted), awaitFailure())
+            assertEquals(failed("a.txt", ReceiveFailure.Interrupted), awaitFailure())
         }
         sink.assertNothingLeft()
     }
 
+    /** These skip our own rules, and write the forbidden bytes straight to the connection. */
+    @Test
+    fun breakingTheRulesEndsTheTransferAndSavesNothing() = transferTest {
+        val start = MessageCodec.encode(FileStart(0))
+        val end = MessageCodec.encode(FileEnd("0".repeat(64)))
+        val attacks = mapOf(
+            "more data than offered" to start + data(6),
+            "data before the file starts" to data(5),
+            "the wrong file" to MessageCodec.encode(FileStart(1)),
+            "an end that comes too early" to start + data(4) + end,
+            "complete without the file" to MessageCodec.encode(Complete),
+            "a second offer" to MessageCodec.encode(offer("b.txt" to 1)),
+            "a message only the receiver may send" to MessageCodec.encode(FileResult(isSaved = true)),
+            "an unknown type" to byteArrayOf(99, 0, 0, 0, 1, 0),
+            "a huge length" to byteArrayOf(4, 127, -1, -1, -1),
+        )
+        withReceiver { address ->
+            for ((name, bytes) in attacks) {
+                tls.connect(address).use {
+                    TransferChannel(it, Side.Sender).run {
+                        send(offer("a.txt" to 5))
+                        receiveMessage()
+                    }
+                    it.output.write(bytes)
+                    assertTrue(it.isClosedByPeer(), name)
+                }
+                assertEquals(failed("a.txt", ReceiveFailure.Interrupted), awaitFailure(), name)
+            }
+            assertEquals(sent("a.txt"), send(address, smallFile()))
+        }
+        assertEquals(setOf("a.txt"), sink.saved.keys)
+    }
+
     @Test
     fun aDangerousNameIsCleanedBeforeTheUserSeesIt() = transferTest {
+        val dangerous = "../../.ssh/authorized_keys"
         withReceiver { address ->
             tls.connect(address).use {
-                it.output.writeOffer("../../.ssh/authorized_keys", 0)
-                assertEquals(Answer.Accepted, it.input.readAnswer())
-                it.output.write(newFileHash().digest())
-                assertEquals(TransferResult.Saved, it.input.readResult())
+                it.output.write(rawOffer("""{"files":[{"name":"$dangerous","size":0}]}"""))
+                it.input.read()
             }
         }
-        val cleaned = SafeFileName.from("../../.ssh/authorized_keys")
-        assertEquals(cleaned, offers.single().name)
-        assertEquals(setOf(cleaned.value), sink.saved.keys)
+        assertEquals(SafeFileName.from(dangerous), offers.single().single().name)
+    }
+
+    @Test
+    fun anAppWithTheOldProtocolIsRefused() = transferTest {
+        withReceiver { address ->
+            tls.connectWithoutGreeting(address).use {
+                it.output.write(1)
+                assertEquals(2, it.input.read())
+                assertTrue(it.isClosedByPeer())
+            }
+        }
+        assertTrue(offers.isEmpty())
     }
 
     @Test
     fun brokenOffersNeverReachTheUser() = transferTest {
         val broken = listOf(
-            offerBytes(type = 9),
-            offerBytes(size = -1),
-            offerBytes(size = Long.MIN_VALUE),
-            offerBytes(nameLength = 1025, name = ByteArray(1025) { 'a'.code.toByte() }),
-            offerBytes(nameLength = 65535),
-            offerBytes(name = byteArrayOf(0xFF.toByte(), 0xFE.toByte())),
+            data(5),
+            MessageCodec.encode(FileStart(0)),
+            rawOffer("""{"files":[]}"""),
+            rawOffer("""{"files":[{"name":"a","size":-1}]}"""),
+            rawOffer("""{"files":[{"name":"a","size":${Long.MAX_VALUE}},{"name":"b","size":1}]}"""),
+            rawOffer("""{"files":[{"name":"${"a".repeat(1025)}","size":1}]}"""),
+            byteArrayOf(1, 127, 0, 0, 0),
         )
         withReceiver { address ->
             broken.forEach { bytes ->
                 tls.connect(address).use {
                     it.output.write(bytes)
-                    assertTrue(it.isClosedByPeer(), bytes.take(4).toString())
+                    assertTrue(it.isClosedByPeer(), bytes.decodeToString().take(80))
                 }
             }
             assertTrue(offers.isEmpty())
-            assertEquals(SendOutcome.Sent("a.txt"), send(address, smallFile()))
+            assertEquals(sent("a.txt"), send(address, smallFile()))
         }
         assertEquals(1, sink.created)
     }
 
     // Helpers
 
-    private fun offerBytes(
-        type: Int = 1,
-        name: ByteArray = "a.txt".encodeToByteArray(),
-        nameLength: Int = name.size,
-        size: Long = 5,
-    ): ByteArray = ByteArrayOutputStream().also {
-        DataOutputStream(it).run {
-            writeByte(type)
-            writeShort(nameLength)
-            write(name)
-            writeLong(size)
-        }
-    }.toByteArray()
+    private fun sent(vararg names: String) = SendOutcome.Done(names.map { SentFile(it) })
+
+    private fun notSent(name: String?, problem: SendProblem) = SendOutcome.Done(listOf(SentFile(name, problem)))
+
+    private fun failed(name: String, reason: ReceiveFailure) = ListenerEvent.Finished(listOf(ReceivedFile(name, reason)))
+
+    private fun offer(vararg files: Pair<String, Long>) =
+        Offer(files.map { (name, size) -> FileOffer(SafeFileName.from(name), size) })
+
+    private fun data(length: Int) = FrameHeader.forFileData(length).toBytes() + ByteArray(length)
+
+    /** An offer that our own code would refuse to create. */
+    private fun rawOffer(json: String): ByteArray {
+        val payload = json.encodeToByteArray()
+        return ByteArrayOutputStream().also {
+            DataOutputStream(it).run {
+                writeByte(1)
+                writeInt(payload.size)
+                write(payload)
+            }
+        }.toByteArray()
+    }
 
     private fun SecureConnection.isClosedByPeer() = try {
         input.read() == -1
@@ -288,24 +453,32 @@ class FileTransferTest {
         true
     }
 
-    private fun smallFile() = MemoryFile("a.txt", "hello".encodeToByteArray())
+    private fun smallFile(name: String = "a.txt") = MemoryFile(name, "hello".encodeToByteArray())
 
-    private suspend fun send(address: PeerAddress, file: FileSource): SendOutcome =
-        assertIs<SendEvent.Finished>(tls.sender().send(address, tls.laptop.fingerprint, file).last()).outcome
+    private suspend fun send(address: PeerAddress, file: FileSource): SendOutcome = send(address, listOf(file))
+
+    private suspend fun send(address: PeerAddress, files: List<FileSource>): SendOutcome =
+        assertIs<SendEvent.Finished>(tls.sender().send(address, tls.laptop.fingerprint, files).last()).outcome
 
     private fun lastEvent() = generateSequence { events.tryReceive().getOrNull() }.last()
 
     private suspend fun awaitFailure(): ListenerEvent {
-        while (true) events.receive().let { if (it is ListenerEvent.ReceiveFailed) return it }
+        while (true) events.receive().let { if (it is ListenerEvent.Finished && it.files.any { file -> file.failure != null }) return it }
     }
 
     private suspend fun withReceiver(
         decisionTimeout: Duration = 10.seconds,
-        shouldAccept: suspend (FileOffer) -> Boolean = { true },
+        shouldAccept: suspend (List<FileOffer>) -> Boolean = { true },
         test: suspend (PeerAddress) -> Unit,
     ) {
         val receiver = FileReceiver(sink, { offers += it; shouldAccept(it) }, { events.send(it) }, decisionTimeout)
         tls.withServer(onConnection = { it.greetAsServer(); receiver.receiveFrom(it) }, test = test)
+    }
+
+    private suspend fun withReceiverTimed(test: suspend (PeerAddress) -> Unit): Duration {
+        val start = TimeSource.Monotonic.markNow()
+        withReceiver(test = test)
+        return start.elapsedNow()
     }
 
     private fun transferTest(block: suspend CoroutineScope.() -> Unit) = runBlocking {
@@ -314,19 +487,19 @@ class FileTransferTest {
 
     private class MemoryFile(
         override val name: String,
-        content: ByteArray,
-        override val size: Long = content.size.toLong(),
+        val content: ByteArray,
+        claimedSize: Long = content.size.toLong(),
     ) : FileSource, OpenFile {
+        override val size = claimedSize
         private val input = content.inputStream()
         override fun open() = this
         override fun read(buffer: ByteArray) = input.read(buffer)
         override fun close() = Unit
     }
 
-    private class EndlessFile : FileSource, OpenFile {
+    private class EndlessFile(override val size: Long = Long.MAX_VALUE) : FileSource, OpenFile {
         @Volatile var isClosed = false
         override val name = "endless"
-        override val size = Long.MAX_VALUE
         override fun open() = this
         override fun read(buffer: ByteArray) = buffer.size
         override fun close() {

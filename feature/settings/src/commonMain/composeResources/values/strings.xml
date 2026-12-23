@@ -1,0 +1,7 @@
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="own_key">This device’s key</string>
+    <string name="own_key_help">Other devices recognize this one by its key. It is safe to show it to them.</string>
+    <string name="loading_key">Reading the key…</string>
+    <string name="key_failed">This device’s key could not be read. Restart the app.</string>
+</resources>

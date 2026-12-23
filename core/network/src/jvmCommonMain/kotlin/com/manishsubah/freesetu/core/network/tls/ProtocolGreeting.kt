@@ -2,7 +2,7 @@ package com.manishsubah.freesetu.core.network.tls
 
 import java.io.IOException
 
-private const val PROTOCOL_VERSION = 1
+private const val PROTOCOL_VERSION = 2
 
 /**
  * Exchanges protocol versions. The client must do this before it reports success: only the server's

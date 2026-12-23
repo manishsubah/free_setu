@@ -1,6 +1,6 @@
 # Project plan
 
-**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is built and waiting for review.**
+**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is built and waiting for review. Phase 3 is built and waiting for review.**
 
 Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
 
@@ -87,7 +87,7 @@ These are the latest stable versions on 23 December 2026. Each is checked again,
 | Coroutines | 1.11.0 | Background work, cancellation and streams of state |
 | Navigation Compose | 2.10.0 | Shared navigation, widely used. Navigation 3 is newer, but less common in existing apps. |
 | Koin | 4.2.2 | Dependency injection that works in common code. Hilt is Android-only. |
-| Serialization | 1.13.0 | Typed control messages |
+| Serialization | 1.13.0 | Typed control messages in JSON, and navigation routes |
 | Okio | 3.18.2 | Streaming, files and SHA-256 in common code |
 | Room | 2.8.5 | Paired devices and history. Supports KMP. |
 | DataStore | 1.3.0 | Simple settings |
@@ -214,7 +214,7 @@ Each phase ends with something to run, a learning note, interview questions and 
 - Test: move between screens on both platforms, in light and dark mode.
 
 **Phase 3: Real protocol**
-- Build: the full message format, limits, transfer states, and Accept/Reject for several files.
+- Build: the full message format, limits, transfer states, choosing several files, and Accept/Reject for all of them together.
 - Learn: state machines, sealed types, serialization, test-driven development.
 - Test: reject a file and confirm nothing is saved. Tests send broken and oversized messages.
 
@@ -236,7 +236,7 @@ Each phase ends with something to run, a learning note, interview questions and 
 ### Part C: Complete the features
 
 **Phase 7: Many files, both directions**
-- Build: multiple selection, laptop to phone, phone to phone, and duplicate names.
+- Build: laptop to phone, phone to phone, and duplicate names.
 - Learn: file URIs, MediaStore, storage rules, use cases.
 - Test: send 500 small files and one large file each way.
 

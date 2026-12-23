@@ -1,0 +1,113 @@
+package com.manishsubah.freesetu.core.network.transfer
+
+import com.manishsubah.freesetu.core.network.tls.SecureConnection
+import com.manishsubah.freesetu.core.protocol.Cancel
+import com.manishsubah.freesetu.core.protocol.FrameHeader
+import com.manishsubah.freesetu.core.protocol.Message
+import com.manishsubah.freesetu.core.protocol.MessageCodec
+import com.manishsubah.freesetu.core.protocol.ProtocolException
+import com.manishsubah.freesetu.core.protocol.Side
+import com.manishsubah.freesetu.core.protocol.TransferState
+import com.manishsubah.freesetu.core.protocol.after
+import com.manishsubah.freesetu.core.protocol.afterFileData
+import java.io.DataInputStream
+import java.io.IOException
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
+
+internal const val CHUNK_SIZE = FrameHeader.MAX_DATA_LENGTH
+private const val CANCEL_TIMEOUT_MILLIS = 500L
+
+internal sealed interface Incoming {
+    class Control(val message: Message) : Incoming
+
+    /** [bytes] is used again for the next data, so read it before receiving more. */
+    class Data(val bytes: ByteArray, val length: Int) : Incoming
+}
+
+/**
+ * Sends and receives the messages of one transfer, and checks each one against the rules.
+ *
+ * Every problem is an IOException, whether the connection was lost or the other device broke the rules. Both mean
+ * the same: this connection is over.
+ */
+internal class TransferChannel(private val connection: SecureConnection, private val ownSide: Side) {
+
+    private val otherSide = if (ownSide == Side.Sender) Side.Receiver else Side.Sender
+    private val input = DataInputStream(connection.input)
+    private val received by lazy { ByteArray(CHUNK_SIZE) }
+    private val outgoing by lazy { ByteArray(FrameHeader.SIZE + CHUNK_SIZE) }
+
+    /** Protects [state] and keeps frames whole, because [cancel] comes from another thread. */
+    private val lock = ReentrantLock()
+    private var state: TransferState = TransferState.BeforeOffer
+
+    fun send(message: Message) = checked {
+        val frame = MessageCodec.encode(message)
+        lock.withLock {
+            state = state.after(message, ownSide)
+            connection.output.write(frame)
+        }
+    }
+
+    fun sendData(bytes: ByteArray, length: Int) = checked {
+        // Header and data in one write, so they do not travel as two TLS records.
+        FrameHeader.forFileData(length).toBytes().copyInto(outgoing)
+        bytes.copyInto(outgoing, destinationOffset = FrameHeader.SIZE, endIndex = length)
+        lock.withLock {
+            state = state.afterFileData(length)
+            connection.output.write(outgoing, 0, FrameHeader.SIZE + length)
+        }
+    }
+
+    fun receive(): Incoming = receive(firstByte = input.readUnsignedByte())
+
+    fun receiveMessage(): Message = when (val incoming = receive()) {
+        is Incoming.Control -> incoming.message
+        is Incoming.Data -> throw IOException("Expected a message")
+    }
+
+    /** Returns null when the other device closed the connection without sending anything. */
+    fun receiveMessageOrNull(): Message? {
+        val firstByte = connection.input.read()
+        if (firstByte == -1) return null
+        return (receive(firstByte) as? Incoming.Control)?.message
+    }
+
+    /**
+     * Tells the other device that the user stopped on purpose.
+     *
+     * A device that no longer reads would block the message forever, so this gives up quickly. The connection must
+     * be closed right after it, which also ends the thread.
+     */
+    fun cancel() = thread(isDaemon = true, name = "transfer-cancel") {
+        try {
+            send(Cancel)
+        } catch (_: IOException) {
+            // The transfer or the connection has already ended.
+        }
+    }.join(CANCEL_TIMEOUT_MILLIS)
+
+    private fun receive(firstByte: Int): Incoming = checked {
+        val headerBytes = ByteArray(FrameHeader.SIZE)
+        headerBytes[0] = firstByte.toByte()
+        input.readFully(headerBytes, 1, FrameHeader.SIZE - 1)
+        val header = FrameHeader.read(headerBytes)
+        if (header.isFileData) {
+            lock.withLock { state = state.afterFileData(header.length) }
+            input.readFully(received, 0, header.length)
+            Incoming.Data(received, header.length)
+        } else {
+            val message = MessageCodec.decode(header, ByteArray(header.length).also(input::readFully))
+            lock.withLock { state = state.after(message, otherSide) }
+            Incoming.Control(message)
+        }
+    }
+
+    private inline fun <T> checked(block: () -> T): T = try {
+        block()
+    } catch (e: ProtocolException) {
+        throw IOException(e)
+    }
+}

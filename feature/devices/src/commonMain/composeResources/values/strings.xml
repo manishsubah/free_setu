@@ -1,0 +1,10 @@
+<resources>
+    <string name="devices_title">Devices</string>
+    <string name="sample_notice">These are samples. Your real devices will appear here in a later version.</string>
+    <string name="searching">Looking for devices…</string>
+    <string name="no_devices">No devices found. Open Free Setu on the other device, on the same Wi-Fi.</string>
+    <string name="search_failed">The search for devices stopped.</string>
+    <string name="try_again">Try again</string>
+    <string name="kind_phone">Phone</string>
+    <string name="kind_laptop">Laptop</string>
+</resources>

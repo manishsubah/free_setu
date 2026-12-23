@@ -8,11 +8,11 @@ interface PeerListener {
      * Listens while the flow is collected.
      *
      * Only devices accepted by [isTrusted] can connect. Nothing is saved until [shouldAccept] returns true.
-     * It is asked about one file at a time, and is cancelled when the user takes too long.
+     * It is asked about one transfer at a time, with all its files, and is cancelled when the user takes too long.
      */
     fun listen(
         isTrusted: (KeyFingerprint) -> Boolean,
-        shouldAccept: suspend (FileOffer) -> Boolean,
+        shouldAccept: suspend (List<FileOffer>) -> Boolean,
     ): Flow<ListenerEvent>
 }
 
@@ -27,10 +27,21 @@ sealed interface ListenerEvent {
     data class Connected(val peer: KeyFingerprint) : ListenerEvent
 
     data class Receiving(val progress: TransferProgress) : ListenerEvent
-    data class Received(val fileName: String) : ListenerEvent
 
-    /** An accepted file was not saved. Nothing is left of it. */
-    data class ReceiveFailed(val fileName: String, val reason: ReceiveFailure) : ListenerEvent
+    /** An accepted transfer is over. Lists every file that was offered. */
+    data class Finished(val files: List<ReceivedFile>) : ListenerEvent
 }
 
-enum class ReceiveFailure { Interrupted, Damaged, NotEnoughSpace, CannotSave }
+/** Without a [failure] the file was saved as [name]. Otherwise nothing is left of it. */
+data class ReceivedFile(val name: String, val failure: ReceiveFailure? = null)
+
+enum class ReceiveFailure {
+    Interrupted,
+    Cancelled,
+    Damaged,
+    NotEnoughSpace,
+    CannotSave,
+
+    /** The sender could not read its own file. */
+    Unreadable,
+}

@@ -285,7 +285,7 @@ Then try to break it: press **Decline**, press **Cancel** halfway, or send the s
 
 1. `core/domain/.../Files.kt`: reading and saving a file, as four small interfaces
 2. `core/domain/.../SafeFileName.kt`: cleans a name from the network
-3. `core/network/.../transfer/TransferMessages.kt`: **start here for the protocol.** Every message and its limits.
+3. `core/network/.../transfer/TransferMessages.kt`: **start here for the protocol.** (Replaced in [Phase 3](phase-03.md).) Every message and its limits.
 4. `.../transfer/TlsFileSender.kt`, then `.../transfer/FileReceiver.kt`: the two halves of a transfer
 5. `core/storage/src/jvmMain/.../FolderSink.kt`: saves on the Mac
 6. `core/storage/src/androidMain/.../ContentUriSource.kt`: reads on Android

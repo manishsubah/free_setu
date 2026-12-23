@@ -43,6 +43,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":core:domain"))
+            implementation(project(":core:protocol"))
             implementation(libs.kotlinx.coroutinesCore)
         }
         jvmMain.dependencies {

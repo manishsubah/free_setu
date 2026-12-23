@@ -23,11 +23,17 @@ class SecureConnection internal constructor(
         socket.soTimeout = timeout.inWholeMilliseconds.toInt()
     }
 
+    /** Runs first in [abort]. It must not take long, because the user is waiting for the cancel. */
+    @Volatile internal var beforeAbort: () -> Unit = {}
+
     /**
-     * Drops the connection without a goodbye. Unlike [close], it never waits for another thread that is stuck
+     * Drops the connection without a TLS goodbye. Unlike [close], it never waits for another thread that is stuck
      * writing, so it is the safe way to cancel.
      */
-    internal fun abort() = rawSocket.close()
+    internal fun abort() {
+        beforeAbort()
+        rawSocket.close()
+    }
 
     override fun close() {
         try {

@@ -45,6 +45,8 @@ internal class TlsHandshaker(identity: DeviceIdentity, isTrusted: (KeyFingerprin
     private fun handshake(socket: Socket, role: TlsRole): SecureConnection {
         val tlsSocket = context.socketFactory
             .createSocket(socket, socket.inetAddress.hostAddress, socket.port, true) as SSLSocket
+        // Send small messages at once. Otherwise TCP holds them back, which adds up over many small files.
+        socket.tcpNoDelay = true
         tlsSocket.useClientMode = role == TlsRole.Client
         if (role == TlsRole.Server) tlsSocket.needClientAuth = true
         tlsSocket.enabledProtocols = arrayOf(TLS_1_3)

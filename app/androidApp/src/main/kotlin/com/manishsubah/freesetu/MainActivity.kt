@@ -10,9 +10,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        val mode = androidAppMode()
         setContent {
-            App(mode)
+            App()
         }
     }
 }
