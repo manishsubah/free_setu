@@ -20,7 +20,7 @@ sealed interface ShowCodeUiState {
     data object Preparing : ShowCodeUiState
     data class ShowingCode(val invitation: PairingInvitation) : ShowCodeUiState
 
-    /** A phone has used the code. Nothing is saved until the user agrees. */
+    /** A device has used the code. Nothing is saved until the user agrees. */
     data class Asking(val request: PairingRequest) : ShowCodeUiState
     data object Saving : ShowCodeUiState
     data class Paired(val deviceName: String) : ShowCodeUiState

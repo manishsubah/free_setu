@@ -14,7 +14,7 @@ object PairingCodec {
         is PairRequest -> encodeFrame(
             FrameType.PairRequest,
             RequestJson.serializer(),
-            RequestJson(message.token.hex, message.name.value, message.kind.toJson()),
+            RequestJson(message.token.hex, message.name.value, message.kind.toJson(), message.port),
         )
         is PairAccepted -> encodeFrame(
             FrameType.PairAccepted,
@@ -25,7 +25,7 @@ object PairingCodec {
         is MatchOffer -> encodeFrame(
             FrameType.MatchOffer,
             MatchOfferJson.serializer(),
-            MatchOfferJson(message.commitment.hex, message.name.value, message.kind.toJson()),
+            MatchOfferJson(message.commitment.hex, message.name.value, message.kind.toJson(), message.port),
         )
         is MatchNumber -> encodeFrame(
             FrameType.MatchNumber,
@@ -58,8 +58,8 @@ object PairingCodec {
 
     /** What the messages look like on the network. Names in here are not safe yet, so these classes stay private. */
     @Serializable
-    private class RequestJson(val token: String, val name: String, val kind: KindJson) {
-        fun toMessage() = PairRequest(PairingToken(token), name.toDeviceName(), kind.toDomain())
+    private class RequestJson(val token: String, val name: String, val kind: KindJson, val port: Int? = null) {
+        fun toMessage() = PairRequest(PairingToken(token), name.toDeviceName(), kind.toDomain(), port)
     }
 
     @Serializable
@@ -68,8 +68,13 @@ object PairingCodec {
     }
 
     @Serializable
-    private class MatchOfferJson(val commitment: String, val name: String, val kind: KindJson) {
-        fun toMessage() = MatchOffer(Commitment(commitment), name.toDeviceName(), kind.toDomain())
+    private class MatchOfferJson(
+        val commitment: String,
+        val name: String,
+        val kind: KindJson,
+        val port: Int? = null,
+    ) {
+        fun toMessage() = MatchOffer(Commitment(commitment), name.toDeviceName(), kind.toDomain(), port)
     }
 
     @Serializable

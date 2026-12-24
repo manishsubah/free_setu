@@ -15,7 +15,7 @@ internal class TlsFixture {
     val phone = newTestIdentity()
     val stranger = newTestIdentity()
 
-    fun sender() = TlsFileSender(TlsPeerConnector(Dispatchers.IO) { phone }, Dispatchers.IO)
+    fun sender(from: DeviceIdentity = phone) = TlsFileSender(TlsPeerConnector(Dispatchers.IO) { from }, Dispatchers.IO)
 
     /** Connects as the phone, but leaves every message to the test. */
     suspend fun connect(address: PeerAddress): SecureConnection =
@@ -29,12 +29,14 @@ internal class TlsFixture {
 
     suspend fun withServer(
         onConnection: suspend (SecureConnection) -> Unit,
+        host: DeviceIdentity = laptop,
+        guest: DeviceIdentity = phone,
         test: suspend (PeerAddress) -> Unit,
     ) = coroutineScope {
         val server = TlsServer(
             address = InetSocketAddress("127.0.0.1", 0),
-            identity = laptop,
-            isTrusted = { it == phone.fingerprint },
+            identity = host,
+            isTrusted = { it == guest.fingerprint },
             ioDispatcher = Dispatchers.IO,
         )
         val serving = launch { server.serve(onConnection) }

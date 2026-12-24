@@ -25,6 +25,8 @@ fun ReceiveSection(viewModel: ReceiveViewModel) {
     when (val current = state) {
         ReceiveUiState.Starting -> LoadingMessage(stringResource(Res.string.starting))
         ReceiveUiState.Failed -> ErrorMessage(stringResource(Res.string.listen_failed))
+        // The Devices screen asks for the permission, because the search needs the same one.
+        ReceiveUiState.NotAllowed -> Unit
         is ReceiveUiState.Listening -> ListeningContent(current)
     }
 }

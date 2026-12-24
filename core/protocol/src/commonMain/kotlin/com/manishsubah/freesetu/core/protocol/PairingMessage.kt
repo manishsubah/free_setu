@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
  *
  * With a QR code:
  *
- *   phone                                laptop
+ *   guest                                host
  *   PairRequest                       ->
  *                                     <- PairAccepted or PairRefused
  *
@@ -29,12 +29,25 @@ import kotlinx.serialization.Serializable
  */
 sealed interface PairingMessage
 
-data class PairRequest(val token: PairingToken, val name: DeviceName, val kind: DeviceKind) : PairingMessage
+/**
+ * The guest receives files at [port]. It is null when the guest cannot receive right now. The address is not part of
+ * the message, because the host sees where the connection really comes from.
+ */
+data class PairRequest(
+    val token: PairingToken,
+    val name: DeviceName,
+    val kind: DeviceKind,
+    val port: Int? = null,
+) : PairingMessage {
+    init {
+        requirePort(port)
+    }
+}
 
-/** The laptop has saved the phone. It receives files at [port], which is not the port used for pairing. */
+/** The host has saved the guest. It receives files at [port], which is not the port used for pairing. */
 data class PairAccepted(val name: DeviceName, val kind: DeviceKind, val port: Int) : PairingMessage {
     init {
-        require(port in 1..65535) { "The port is not valid" }
+        requirePort(port)
     }
 }
 
@@ -48,3 +61,5 @@ enum class PairRefusal {
     @SerialName("declined") Declined,
     @SerialName("cannot_save") CannotSave,
 }
+
+internal fun requirePort(port: Int?) = require(port == null || port in 1..65535) { "The port is not valid" }

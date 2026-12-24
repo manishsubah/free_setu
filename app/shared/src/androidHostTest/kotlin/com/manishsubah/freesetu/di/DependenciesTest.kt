@@ -1,11 +1,14 @@
 package com.manishsubah.freesetu.di
 
-import com.manishsubah.freesetu.DeviceRole
+import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.feature.devices.DevicesViewModel
-import com.manishsubah.freesetu.feature.pairing.match.ChooseLaptopViewModel
+import com.manishsubah.freesetu.feature.pairing.match.ChooseDeviceViewModel
+import com.manishsubah.freesetu.feature.pairing.match.ShowAddressViewModel
 import com.manishsubah.freesetu.feature.pairing.scan.ScanCodeViewModel
+import com.manishsubah.freesetu.feature.pairing.show.ShowCodeViewModel
 import com.manishsubah.freesetu.feature.settings.SettingsViewModel
 import com.manishsubah.freesetu.feature.transfer.FilePicker
+import com.manishsubah.freesetu.feature.transfer.receive.ReceiveViewModel
 import com.manishsubah.freesetu.feature.transfer.send.SendViewModel
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -16,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
 
 /** Koin finds a missing class only while the app runs, so this test looks for it first. */
@@ -32,10 +36,13 @@ class DependenciesTest {
     @Test
     fun everythingTheScreensNeedCanBeCreated() {
         val koin = koinApplication { modules(platformModules()) }.koin
-        assertEquals(DeviceRole.Sends, koin.get<DeviceRole>())
+        assertEquals(DeviceKind.Phone, koin.get<DeviceKind>())
         koin.get<SendViewModel>()
+        koin.get<ReceiveViewModel>()
         koin.get<ScanCodeViewModel>()
-        koin.get<ChooseLaptopViewModel>()
+        koin.get<ChooseDeviceViewModel>()
+        koin.get<ShowCodeViewModel> { parametersOf(48620) }
+        koin.get<ShowAddressViewModel> { parametersOf(48620) }
         koin.get<FilePicker>()
         koin.get<DevicesViewModel>()
         koin.get<SettingsViewModel>()

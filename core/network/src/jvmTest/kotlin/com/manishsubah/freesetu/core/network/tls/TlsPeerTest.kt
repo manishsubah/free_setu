@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.manishsubah.freesetu.core.network.discovery.AnnouncedService
 import com.manishsubah.freesetu.core.network.discovery.ServiceAnnouncer
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 class TlsPeerTest {
 
@@ -67,6 +69,34 @@ class TlsPeerTest {
             assertNotEquals(busy.localPort, assertIs<ListenerEvent.Ready>(events.receive()).port)
             listening.cancelAndJoin()
         }
+    }
+
+    /** Pairing tells it to the other device, so an old port would be worse than none. */
+    @Test
+    fun knowsItsPortOnlyWhileItListens() = socketTest {
+        val listener = TlsPeerListener(Dispatchers.IO, NoSink, announcer, freeLoopbackPort()) { laptop }
+        assertNull(listener.openPort)
+        val events = Channel<ListenerEvent>(Channel.UNLIMITED)
+        val listening = launch { listener.listen(MutableStateFlow(emptySet())) { false }.collect(events::send) }
+        assertEquals(assertIs<ListenerEvent.Ready>(events.receive()).port, listener.openPort)
+        listening.cancelAndJoin()
+        assertNull(listener.openPort)
+    }
+
+    /** On Android 17, nobody could connect before the user allows it. */
+    @Test
+    fun waitsUntilTheLocalNetworkIsAllowed() = socketTest {
+        val isAllowed = MutableStateFlow(false)
+        val events = Channel<ListenerEvent>(Channel.UNLIMITED)
+        val listening = launch {
+            TlsPeerListener(Dispatchers.IO, NoSink, announcer, freeLoopbackPort(), access = isAllowed) { laptop }
+                .listen(MutableStateFlow(emptySet()), shouldAccept = { false }).collect(events::send)
+        }
+        assertEquals(ListenerEvent.NotAllowed, events.receive())
+        assertNull(withTimeoutOrNull(200.milliseconds) { events.receive() })
+        isAllowed.value = true
+        assertIs<ListenerEvent.Ready>(events.receive())
+        listening.cancelAndJoin()
     }
 
     @Test

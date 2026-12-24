@@ -15,8 +15,8 @@ import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
 import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.core.designsystem.theme.Spacing
 import com.manishsubah.freesetu.core.domain.PeerAddress
-import com.manishsubah.freesetu.core.domain.WaitingLaptop
-import com.manishsubah.freesetu.core.domain.WaitingLaptops
+import com.manishsubah.freesetu.core.domain.WaitingDevice
+import com.manishsubah.freesetu.core.domain.WaitingDevices
 import com.manishsubah.freesetu.feature.pairing.resources.Res
 import com.manishsubah.freesetu.feature.pairing.resources.allow_search
 import com.manishsubah.freesetu.feature.pairing.resources.permission_needed
@@ -24,28 +24,32 @@ import com.manishsubah.freesetu.feature.pairing.resources.searching
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun LaptopList(search: WaitingLaptops, onChoose: (WaitingLaptop) -> Unit, onAllow: () -> Unit) = when (search) {
-    WaitingLaptops.NotAllowed -> {
+internal fun DeviceList(
+    search: WaitingDevices,
+    onChoose: (WaitingDevice) -> Unit,
+    onAllow: () -> Unit,
+) = when (search) {
+    WaitingDevices.NotAllowed -> {
         Text(stringResource(Res.string.permission_needed), textAlign = TextAlign.Center)
         SecondaryButton(stringResource(Res.string.allow_search), onAllow)
     }
-    is WaitingLaptops.Found -> if (search.laptops.isEmpty()) {
+    is WaitingDevices.Found -> if (search.devices.isEmpty()) {
         LoadingMessage(stringResource(Res.string.searching))
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            search.laptops.forEach { laptop -> key(laptop.address) { LaptopRow(laptop, onChoose) } }
+            search.devices.forEach { device -> key(device.address) { DeviceRow(device, onChoose) } }
         }
     }
 }
 
-/** Shows the address too, because two laptops can have the same name. */
+/** Shows the address too, because two devices can have the same name. */
 @Composable
-private fun LaptopRow(laptop: WaitingLaptop, onChoose: (WaitingLaptop) -> Unit) =
-    Card(onClick = { onChoose(laptop) }, modifier = Modifier.fillMaxWidth()) {
+private fun DeviceRow(device: WaitingDevice, onChoose: (WaitingDevice) -> Unit) =
+    Card(onClick = { onChoose(device) }, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.medium)) {
-            Text(laptop.name.value, style = MaterialTheme.typography.titleMedium)
+            Text(device.name.value, style = MaterialTheme.typography.titleMedium)
             Text(
-                text = laptop.address.toShortText(usualPort = PeerAddress.DEFAULT_PAIRING_PORT),
+                text = device.address.toShortText(usualPort = PeerAddress.DEFAULT_PAIRING_PORT),
                 style = MaterialTheme.typography.bodySmall,
             )
         }

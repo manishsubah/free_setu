@@ -2,7 +2,7 @@ package com.manishsubah.freesetu.core.domain
 
 import kotlin.jvm.JvmInline
 
-/** A random secret from the QR code. It proves that the phone has seen the laptop's screen. */
+/** A random secret from the QR code. It proves that the other device has seen this screen. */
 @JvmInline
 value class PairingToken(val hex: String) {
     init {
@@ -20,7 +20,7 @@ value class PairingToken(val hex: String) {
     }
 }
 
-/** Everything a phone needs to pair: where the laptop is, how to recognize it, and the secret. */
+/** Everything a device needs to pair with another one: where that is, how to recognize it, and the secret. */
 data class PairingInvitation(
     val addresses: List<PeerAddress>,
     val key: KeyFingerprint,

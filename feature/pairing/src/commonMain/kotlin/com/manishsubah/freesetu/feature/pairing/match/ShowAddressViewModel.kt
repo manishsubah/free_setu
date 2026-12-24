@@ -19,12 +19,12 @@ import kotlinx.coroutines.flow.update
 
 sealed interface ShowAddressUiState {
     data object Preparing : ShowAddressUiState
-    data class WaitingForPhone(val ownName: String, val addresses: List<PeerAddress>) : ShowAddressUiState
+    data class WaitingForDevice(val ownName: String, val addresses: List<PeerAddress>) : ShowAddressUiState
 
     /** Both devices show a code now, and the user must compare them. */
     data class Comparing(val question: MatchingQuestion) : ShowAddressUiState
 
-    /** The user agreed here, but perhaps not on the phone yet. */
+    /** The user agreed here, but perhaps not on the other device yet. */
     data object WaitingForAnswer : ShowAddressUiState
     data class Paired(val deviceName: String) : ShowAddressUiState
 
@@ -48,10 +48,10 @@ class ShowAddressViewModel(
     private var waiting: Job? = null
 
     init {
-        waitForPhone()
+        waitForDevice()
     }
 
-    fun onTryAgain() = waitForPhone()
+    fun onTryAgain() = waitForDevice()
 
     fun onAnswer(isSame: Boolean) {
         // The question may just have been cancelled, and then the result must stay on screen.
@@ -59,7 +59,7 @@ class ShowAddressViewModel(
         answer.give(isSame)
     }
 
-    private fun waitForPhone() {
+    private fun waitForDevice() {
         waiting?.cancel()
         _state.value = ShowAddressUiState.Preparing
         waiting = host.waitForGuest(receivingPort) { question ->
@@ -71,7 +71,7 @@ class ShowAddressViewModel(
     }
 
     private fun stateFor(event: MatchingEvent): ShowAddressUiState = when (event) {
-        is MatchingEvent.Ready -> ShowAddressUiState.WaitingForPhone(event.ownName.value, event.addresses)
+        is MatchingEvent.Ready -> ShowAddressUiState.WaitingForDevice(event.ownName.value, event.addresses)
         is MatchingEvent.Ended -> when (val result = event.result) {
             is PairingEvent.Paired -> ShowAddressUiState.Paired(result.device.name)
             PairingEvent.Declined -> ShowAddressUiState.Declined

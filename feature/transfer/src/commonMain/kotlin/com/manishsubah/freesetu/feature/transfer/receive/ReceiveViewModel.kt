@@ -27,13 +27,19 @@ sealed interface ReceiveUiState {
     data object Starting : ReceiveUiState
     data object Failed : ReceiveUiState
 
+    /** The user must first allow this app to use the local network. */
+    data object NotAllowed : ReceiveUiState
+
     data class Listening(
         val port: Int,
         val isOnNetwork: Boolean = true,
-        val offer: List<FileOffer>? = null,
+        val question: ReceiveQuestion? = null,
         val transfer: ReceiveStatus? = null,
     ) : ReceiveUiState
 }
+
+/** Asks whether to accept the [files] from the device with this name. */
+data class ReceiveQuestion(val senderName: String, val files: List<FileOffer>)
 
 sealed interface ReceiveStatus {
     data class Receiving(val progress: TransferProgress) : ReceiveStatus
@@ -45,14 +51,21 @@ class ReceiveViewModel(
     private val pairedDevices: PairedDevices,
 ) : ViewModel() {
 
-    private val question = MutableStateFlow<Question?>(null)
+    private val asked = MutableStateFlow<Asked?>(null)
     private val _state = MutableStateFlow<ReceiveUiState>(ReceiveUiState.Starting)
     val state: StateFlow<ReceiveUiState> = _state.asStateFlow()
 
     init {
         flow {
             // Waits for the list. Otherwise a paired phone that connects at once would be refused.
-            emitAll(listener.listen(pairedKeys().stateIn(viewModelScope), shouldAccept = ::askUser))
+            val senders = pairedNames().stateIn(viewModelScope)
+            val trustedKeys = senders.map { it.keys }.stateIn(viewModelScope)
+            emitAll(
+                listener.listen(trustedKeys) { offer ->
+                    val name = senders.value[offer.sender]
+                    name != null && askUser(ReceiveQuestion(name, offer.files))
+                },
+            )
         }
             .onEach(::onEvent)
             .catch { _state.value = ReceiveUiState.Failed }
@@ -60,33 +73,34 @@ class ReceiveViewModel(
     }
 
     /** Without the list nobody is trusted. */
-    private fun pairedKeys(): Flow<Set<KeyFingerprint>> = pairedDevices.all()
-        .map { devices -> devices.map { it.key }.toSet() }
-        .catch { emit(emptySet()) }
+    private fun pairedNames(): Flow<Map<KeyFingerprint, String>> = pairedDevices.all()
+        .map { devices -> devices.associate { it.key to it.name } }
+        .catch { emit(emptyMap()) }
 
-    fun onAcceptFiles(offer: List<FileOffer>) = answer(offer, isAccepted = true)
+    fun onAccept(question: ReceiveQuestion) = answer(question, isAccepted = true)
 
-    fun onDeclineFiles(offer: List<FileOffer>) = answer(offer, isAccepted = false)
+    fun onDecline(question: ReceiveQuestion) = answer(question, isAccepted = false)
 
     /** Answers only the offer that was on screen, in case another one has just replaced it. */
-    private fun answer(offer: List<FileOffer>, isAccepted: Boolean) {
-        question.value?.takeIf { it.offer === offer }?.answer?.complete(isAccepted)
+    private fun answer(question: ReceiveQuestion, isAccepted: Boolean) {
+        asked.value?.takeIf { it.question === question }?.answer?.complete(isAccepted)
     }
 
-    private suspend fun askUser(offer: List<FileOffer>): Boolean {
-        val asked = Question(offer)
-        question.value = asked
-        updateListening { it.copy(offer = offer, transfer = null) }
+    private suspend fun askUser(question: ReceiveQuestion): Boolean {
+        val current = Asked(question)
+        asked.value = current
+        updateListening { it.copy(question = question, transfer = null) }
         return try {
-            asked.answer.await()
+            current.answer.await()
         } finally {
-            question.value = null
-            updateListening { it.copy(offer = null) }
+            asked.value = null
+            updateListening { it.copy(question = null) }
         }
     }
 
     private fun onEvent(event: ListenerEvent) {
         when (event) {
+            ListenerEvent.NotAllowed -> _state.value = ReceiveUiState.NotAllowed
             is ListenerEvent.Ready -> _state.value = ReceiveUiState.Listening(event.port)
             is ListenerEvent.NetworkChanged -> updateListening { it.copy(isOnNetwork = event.isOnNetwork) }
             is ListenerEvent.Receiving -> showTransfer(ReceiveStatus.Receiving(event.progress))
@@ -102,7 +116,7 @@ class ReceiveViewModel(
     private fun updateListening(change: (ReceiveUiState.Listening) -> ReceiveUiState.Listening) =
         _state.update { if (it is ReceiveUiState.Listening) change(it) else it }
 
-    private class Question(val offer: List<FileOffer>) {
+    private class Asked(val question: ReceiveQuestion) {
         val answer = CompletableDeferred<Boolean>()
     }
 }

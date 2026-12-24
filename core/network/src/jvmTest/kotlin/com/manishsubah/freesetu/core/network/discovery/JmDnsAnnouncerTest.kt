@@ -2,14 +2,11 @@ package com.manishsubah.freesetu.core.network.discovery
 
 import com.manishsubah.freesetu.core.network.randomHex
 import com.manishsubah.freesetu.core.network.tls.localAddresses
-import java.io.IOException
 import java.net.InetAddress
 import javax.jmdns.JmDNS
 import javax.jmdns.ServiceEvent
 import javax.jmdns.ServiceInfo
 import javax.jmdns.ServiceListener
-import javax.jmdns.impl.DNSOutgoing
-import javax.jmdns.impl.JmDNSImpl
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
@@ -85,10 +82,6 @@ class JmDnsAnnouncerTest {
         val first = created.receive()
         assertNotSame(first, created.receive())
         announcing.cancelAndJoin()
-    }
-
-    private class BlockedDns(address: InetAddress, name: String) : JmDNSImpl(address, name) {
-        override fun send(out: DNSOutgoing) = throw IOException("No route to host")
     }
 
     private fun networkTest(block: suspend CoroutineScope.() -> Unit) = runBlocking {

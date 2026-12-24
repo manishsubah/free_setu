@@ -22,13 +22,23 @@ import com.manishsubah.freesetu.core.protocol.FileUnreadable
 import com.manishsubah.freesetu.core.protocol.Offer
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** Longer than the receiver waits for its user, so the sender hears the answer and does not give up first. */
 private val ANSWER_TIMEOUT = DECISION_TIMEOUT + 15.seconds
 
-/** Sends one group of files. A file that cannot be read is left out, and does not stop the others. */
-internal class OutgoingTransfer(files: List<FileSource>, private val onEvent: suspend (SendEvent) -> Unit) {
+/** On Android, opening a file mostly means waiting for another app. */
+private const val FILES_OPENED_AT_ONCE = 8
 
+/** Sends one group of files. A file that cannot be read is left out, and does not stop the others. */
+internal class OutgoingTransfer private constructor(
+    private val items: List<Item>,
+    private val onEvent: suspend (SendEvent) -> Unit,
+) {
     private class Item(val source: FileSource, val name: String?, val size: Long?) {
         var isDone = false
         var problem: SendProblem? = null
@@ -39,7 +49,6 @@ internal class OutgoingTransfer(files: List<FileSource>, private val onEvent: su
         }
     }
 
-    private val items = files.map(::inspect)
     private val readable = items.filter { it.size != null }
     private val totalBytes = readable.sumOf { it.size ?: 0 }
     private val buffer = ByteArray(CHUNK_SIZE)
@@ -114,15 +123,6 @@ internal class OutgoingTransfer(files: List<FileSource>, private val onEvent: su
         onEvent(SendEvent.Sending(progress))
     }
 
-    private fun inspect(source: FileSource): Item = try {
-        source.open().use { file -> if (file.size < 0) unreadable(source, file.name) else Item(source, file.name, file.size) }
-    } catch (_: IOException) {
-        unreadable(source, name = null)
-    }
-
-    private fun unreadable(source: FileSource, name: String?) =
-        Item(source, name, size = null).apply { finish(SendProblem.Unreadable) }
-
     private fun Decision.toRefusal(): Refusal? = when (this) {
         Decision.Accepted -> null
         Decision.Declined -> Refusal.Declined
@@ -139,4 +139,26 @@ internal class OutgoingTransfer(files: List<FileSource>, private val onEvent: su
     }
 
     private class UnreadableFileException(message: String, cause: Exception? = null) : Exception(message, cause)
+
+    companion object {
+        /** Opens every file for a moment, because the offer needs all names and sizes. */
+        suspend fun prepare(files: List<FileSource>, onEvent: suspend (SendEvent) -> Unit): OutgoingTransfer {
+            val limit = Semaphore(FILES_OPENED_AT_ONCE)
+            val items = coroutineScope {
+                files.map { async { limit.withPermit { inspect(it) } } }.awaitAll()
+            }
+            return OutgoingTransfer(items, onEvent)
+        }
+
+        private fun inspect(source: FileSource): Item = try {
+            source.open().use { file ->
+                if (file.size < 0) unreadable(source, file.name) else Item(source, file.name, file.size)
+            }
+        } catch (_: IOException) {
+            unreadable(source, name = null)
+        }
+
+        private fun unreadable(source: FileSource, name: String?) =
+            Item(source, name, size = null).apply { finish(SendProblem.Unreadable) }
+    }
 }

@@ -1,6 +1,6 @@
 # Project plan
 
-**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is done. Phase 6 is built and waiting for review and the test on a real phone.**
+**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is done. Phase 6 is done, and tested on a real phone with Android 16. Phase 7: all 4 steps are built and waiting for review. The hard test also passed on a real phone with Android 16.**
 
 Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
 
@@ -93,7 +93,6 @@ These are the latest stable versions on 23 December 2026. Each is checked again,
 | DataStore | 1.3.0 | Simple settings |
 | JmDNS | 3.6.5 | Discovery on desktop |
 | Bouncy Castle (`bcpkix`) | 1.87 | Creates the desktop certificate, because Java has no public API for it. Android Keystore does this on Android. |
-| FileKit | 0.17.1 | System file pickers. Not yet 1.0, so it stays behind our own interface. |
 | QRose | 1.3.1 | Draws QR codes in shared UI |
 | Google code scanner | 16.1.0 | Scans QR without a camera permission. Needs Google Play services; the matching code covers other phones. It reports usage statistics to Google. |
 | Kermit | 2.2.1 | Shared logging |
@@ -109,21 +108,22 @@ On first start, each device creates a private key and a self-signed certificate.
 ### Discovery
 Each device that can receive announces a service with mDNS (`_freesetu._tcp`): a random name, its port, a format version, a random salt, and an id. The id is a hash of the salt and its key, so a paired device can recognize it, and others on the network cannot follow it.
 
-While its screen for matching codes is open, a laptop also announces `_freesetu-pair._tcp` with its name, so a new phone can show it in a list. This stops when a phone starts pairing.
+While its screen for matching codes is open, a device also announces `_freesetu-pair._tcp` with its name, so another device can show it in a list. This stops when the other device starts pairing.
 
 This only helps devices find each other. It never proves who they are.
 
 ### Pairing by QR code
-1. The laptop shows a QR code with its address, its full key fingerprint, and a random one-time token that expires after 2 minutes.
-2. The phone scans it and opens a TLS 1.3 connection to a separate port. The laptop opens this port only while the code is shown, and it can only pair.
-3. The phone checks that the laptop's key matches the QR code. If it doesn't, it stops.
-4. The phone sends the token. The laptop checks it and allows it only once.
-5. The laptop shows "Pair with Pixel 10?" and the user confirms.
-6. The laptop saves the phone's key and answers. Then the phone saves the laptop's key.
+Any device can be the **host**, which shows the code. The **guest** scans it and needs a camera, so it is a phone.
+1. The host shows a QR code with its address, its full key fingerprint, and a random one-time token that expires after 2 minutes.
+2. The guest scans it and opens a TLS 1.3 connection to a separate port. The host opens this port only while the code is shown, and it can only pair.
+3. The guest checks that the host's key matches the QR code. If it doesn't, it stops.
+4. The guest sends the token. The host checks it and allows it only once.
+5. The host shows "Pair with Pixel 10?" and the user confirms.
+6. The host saves the guest's key and answers. Then the guest saves the host's key.
 
 ### Pairing by matching code
-Used for two laptops, or when a phone can't scan.
-1. On the laptop, the user presses "Can't scan?" below the QR code. The QR code stops working, so only one way to pair is open. The laptop opens port 48621, only while its screen for matching codes is open. The phone connects with TLS 1.3 to the laptop that the user chose from the list, or to an address that the user typed. This connection can only pair.
+Used for two laptops, or when a phone can't scan. Any device can be host or guest.
+1. On the host, the user presses "The other device can't scan" below the QR code. The QR code stops working, so only one way to pair is open. The host opens port 48621, only while its screen for matching codes is open. The guest connects with TLS 1.3 to the host that the user chose from the list, or to an address that the user typed. This connection can only pair.
 2. Device A sends a commitment: a hash of its random number and both keys.
 3. Device B sends its own random number.
 4. A reveals its number, and B checks it against the commitment.
@@ -240,7 +240,9 @@ Each phase ends with something to run, a learning note, interview questions and 
 ### Part C: Complete the features
 
 **Phase 7: Many files, both directions**
-- Build: laptop to phone, phone to phone, and duplicate names.
+- Build, in four steps: (1) the phone receives, (2) the laptop sends, with Java's built-in file dialog and a search with JmDNS, (3) pair any two devices, (4) many files, large files and both directions at once.
+- The phone receives only while the app is open. Phase 9 adds the background.
+- Protocol change: while pairing by either way, each device tells the other the port on which it receives.
 - Learn: file URIs, MediaStore, storage rules, use cases.
 - Test: send 500 small files and one large file each way.
 
@@ -248,11 +250,20 @@ Each phase ends with something to run, a learning note, interview questions and 
 - Build: smooth progress, speed, time left and clean cancellation.
 - Learn: `Flow` operators, structured concurrency, avoiding needless recomposition.
 - Test: cancel from each side. No sockets or partial files are left behind.
+- **Known issues to fix**, found in Phase 3 and 7: if the sender cancels while the other device is still asking, the question stays open for up to 2 minutes and a new offer gets "busy". Many small files are slow to save on Android.
 
 **Phase 9: Android background transfers**
-- Build: foreground service, progress notification, and optionally the Android Share menu.
+- **Known issue to fix:** on Android 16, a running transfer stops 6 to 7 seconds after the user leaves the app or the screen turns off. Android blocks the network of apps that are not on the screen. Found on a real phone in Phase 7, see [phase-07.md](learning/phase-07.md).
+- **What the user needs:** it must feel like a Bluetooth transfer. After accepting or sending files, the user can minimize the app, use another app or lock the phone, and the transfer goes on.
+- Build: a foreground service for sending and receiving, and optionally the Android Share menu. While files are moving, a notification with an icon in the status bar shows:
+  - the direction, the other device, the current file and "2 of 5"
+  - a progress bar, updated only a few times per second
+  - a Cancel button, and a tap that opens the app
+  - at the end: finished, partly finished or failed
+- Rules: the service starts when the user accepts or sends, while the app is still open, and ends with the transfer. If the user does not allow notifications, the transfer must still finish.
+- Decide at the start of the phase: should the phone also be reachable for **new** files while the app is in the background? That needs a permanent notification and more battery.
 - Learn: Android lifecycle, service types, notifications, process death.
-- Test: lock the phone during a large transfer, and it finishes.
+- Test, on a real phone and in both directions: during a large transfer, press Home, open another app, and lock the phone for several minutes. Each time it finishes, the hash matches, and the notification is right. Also cancel from the notification, and refuse the notification permission.
 
 **Phase 10: Resume**
 - Build: saved transfer state and the resume steps.
@@ -295,7 +306,7 @@ Each phase ends with something to run, a learning note, interview questions and 
 | macOS or Windows blocks the app | Mac in Phase 1, with a packaged app and not only one run from Gradle. Windows as soon as a laptop is available. |
 | TLS with Android Keystore keys fails on some versions | Phase 1: test on Android 10 and Android 17 emulators |
 | `jvmCommonMain` conflicts with the Android plugin | Phase 0: prove it before building on it |
-| The phone stops long transfers | Phase 9: locked phone, battery saver, and phones from different makers |
+| The phone stops long transfers (seen on Android 16 in Phase 7) | Phase 9: locked phone, battery saver, and phones from different makers |
 | Resume creates damaged files | Phase 10: interrupt at random points and compare hashes |
 | Discovery is unreliable | Phase 6: always keep QR and typed address as a backup |
 | Too much structure slows learning | Review after Phase 3, and merge modules that don't help |

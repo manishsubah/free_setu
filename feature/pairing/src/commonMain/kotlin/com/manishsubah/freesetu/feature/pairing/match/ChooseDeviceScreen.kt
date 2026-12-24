@@ -7,6 +7,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,18 +32,22 @@ import com.manishsubah.freesetu.feature.pairing.resources.connecting
 import com.manishsubah.freesetu.feature.pairing.resources.done
 import com.manishsubah.freesetu.feature.pairing.resources.enter_help
 import com.manishsubah.freesetu.feature.pairing.resources.enter_unreachable
+import com.manishsubah.freesetu.feature.pairing.resources.find_title
 import com.manishsubah.freesetu.feature.pairing.resources.match_failed
 import com.manishsubah.freesetu.feature.pairing.resources.paired
 import com.manishsubah.freesetu.feature.pairing.resources.permission_needed
-import com.manishsubah.freesetu.feature.pairing.resources.scan_title
 import com.manishsubah.freesetu.feature.pairing.resources.type_address
-import com.manishsubah.freesetu.feature.pairing.resources.waiting_for_laptop_answer
+import com.manishsubah.freesetu.feature.pairing.resources.waiting_for_match
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
-/** For pairing without a camera. The user chooses the laptop, or types the address that it shows. */
+/** For pairing without a camera. The user chooses the other device, or types the address that it shows. */
 @Composable
-fun ChooseLaptopScreen(onBack: () -> Unit, viewModel: ChooseLaptopViewModel = koinViewModel()) {
+fun ChooseDeviceScreen(
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+    viewModel: ChooseDeviceViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val connect = rememberLocalNetworkPermission { isGranted ->
         if (isGranted) viewModel.onConnect() else viewModel.onPermissionDenied()
@@ -49,37 +56,45 @@ fun ChooseLaptopScreen(onBack: () -> Unit, viewModel: ChooseLaptopViewModel = ko
     val allowSearch = rememberLocalNetworkPermission {}
 
     ScreenColumn {
-        ScreenTitle(stringResource(Res.string.scan_title), onBack = onBack)
+        ScreenTitle(stringResource(Res.string.find_title), onBack = onBack)
         when (val step = state.step) {
-            ChooseLaptopStep.Ready, is ChooseLaptopStep.Problem -> {
+            ChooseDeviceStep.Ready, is ChooseDeviceStep.Problem -> {
                 Text(stringResource(Res.string.enter_help), textAlign = TextAlign.Center)
-                if (step is ChooseLaptopStep.Problem) ErrorMessage(problemText(step))
-                LaptopList(state.search, viewModel::onChoose, onAllow = allowSearch)
+                if (step is ChooseDeviceStep.Problem) ErrorMessage(problemText(step))
+                DeviceList(state.search, viewModel::onChoose, onAllow = allowSearch)
                 when (val address = state.typedAddress) {
                     null -> SecondaryButton(stringResource(Res.string.type_address), viewModel::onTypeInstead)
                     else -> {
-                        val isWrong = step == ChooseLaptopStep.InvalidAddress
+                        val isWrong = step == ChooseDeviceStep.InvalidAddress
                         AddressField(address, isWrong, onChange = viewModel::onAddressChange, onDone = connect)
                         PrimaryButton(stringResource(Res.string.connect), connect)
                     }
                 }
             }
-            ChooseLaptopStep.Connecting -> LoadingMessage(stringResource(Res.string.connecting))
-            is ChooseLaptopStep.Comparing -> CodeQuestion(step.question, viewModel::onAnswer)
-            ChooseLaptopStep.WaitingForAnswer -> LoadingMessage(stringResource(Res.string.waiting_for_laptop_answer))
-            is ChooseLaptopStep.Paired -> {
+            ChooseDeviceStep.Connecting -> LoadingMessage(stringResource(Res.string.connecting))
+            is ChooseDeviceStep.Comparing -> CodeQuestion(step.question, viewModel::onAnswer)
+            ChooseDeviceStep.WaitingForAnswer -> LoadingMessage(stringResource(Res.string.waiting_for_match))
+            is ChooseDeviceStep.Paired -> {
                 SuccessMessage(stringResource(Res.string.paired, step.deviceName))
-                PrimaryButton(stringResource(Res.string.done), onBack)
+                PrimaryButton(stringResource(Res.string.done), onDone)
             }
         }
     }
 }
 
+/**
+ * Keeps its own copy of the text. The state of the view model comes back a moment later, and with fast typing the old
+ * text would then replace the new one.
+ */
 @Composable
-private fun AddressField(address: String, isWrong: Boolean, onChange: (String) -> Unit, onDone: () -> Unit) =
+private fun AddressField(address: String, isWrong: Boolean, onChange: (String) -> Unit, onDone: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(address) }
     OutlinedTextField(
-        value = address,
-        onValueChange = onChange,
+        value = text,
+        onValueChange = {
+            text = it
+            onChange(it)
+        },
         label = { Text(stringResource(Res.string.address_label)) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
@@ -91,14 +106,15 @@ private fun AddressField(address: String, isWrong: Boolean, onChange: (String) -
         ),
         keyboardActions = KeyboardActions(onGo = { onDone() }),
     )
+}
 
 @Composable
-private fun problemText(problem: ChooseLaptopStep.Problem) = stringResource(
+private fun problemText(problem: ChooseDeviceStep.Problem) = stringResource(
     when (problem) {
-        ChooseLaptopStep.InvalidAddress -> Res.string.address_invalid
-        ChooseLaptopStep.PermissionNeeded -> Res.string.permission_needed
-        ChooseLaptopStep.Declined -> Res.string.codes_not_confirmed
-        ChooseLaptopStep.Unreachable -> Res.string.enter_unreachable
-        ChooseLaptopStep.Failed -> Res.string.match_failed
+        ChooseDeviceStep.InvalidAddress -> Res.string.address_invalid
+        ChooseDeviceStep.PermissionNeeded -> Res.string.permission_needed
+        ChooseDeviceStep.Declined -> Res.string.codes_not_confirmed
+        ChooseDeviceStep.Unreachable -> Res.string.enter_unreachable
+        ChooseDeviceStep.Failed -> Res.string.match_failed
     },
 )

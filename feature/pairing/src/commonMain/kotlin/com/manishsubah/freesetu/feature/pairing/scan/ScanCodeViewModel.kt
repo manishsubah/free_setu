@@ -16,7 +16,7 @@ sealed interface ScanCodeUiState {
     data object Ready : ScanCodeUiState
     data object Scanning : ScanCodeUiState
 
-    /** Connecting, and then waiting for the user of the laptop. */
+    /** Connecting, and then waiting for the user of the other device. */
     data object Pairing : ScanCodeUiState
     data class Paired(val deviceName: String) : ScanCodeUiState
 
@@ -30,7 +30,7 @@ sealed interface ScanCodeUiState {
     data object Declined : Problem
     data object Unreachable : Problem
 
-    /** Another device answered at the laptop's address. This could be an attacker. */
+    /** Another device answered at the address in the code. This could be an attacker. */
     data object WrongDevice : Problem
     data object Failed : Problem
 }

@@ -38,7 +38,7 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, filePicker: FilePic
     val state by viewModel.state.collectAsStateWithLifecycle()
     val target = state.target
     if (target == null) {
-        // Android can stop the app and later reopen it on this screen, without the chosen laptop.
+        // Android can stop the app and later reopen it on this screen, without the chosen device.
         LaunchedEffect(Unit) { onBack() }
         return
     }

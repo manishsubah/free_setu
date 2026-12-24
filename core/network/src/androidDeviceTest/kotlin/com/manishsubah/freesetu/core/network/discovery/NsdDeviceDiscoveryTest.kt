@@ -1,14 +1,13 @@
 package com.manishsubah.freesetu.core.network.discovery
 
 import android.Manifest.permission.ACCESS_LOCAL_NETWORK
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
 import com.manishsubah.freesetu.core.domain.DeviceName
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.Nearby
-import com.manishsubah.freesetu.core.domain.WaitingLaptops
+import com.manishsubah.freesetu.core.domain.WaitingDevices
+import com.manishsubah.freesetu.core.network.localNetworkAccess
 import com.manishsubah.freesetu.core.network.randomHex
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -16,15 +15,19 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -32,8 +35,8 @@ import kotlinx.coroutines.withTimeout
 class NsdDeviceDiscoveryTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val nsd = checkNotNull(instrumentation.targetContext.getSystemService(NsdManager::class.java))
-    private val search = NsdSearch(Dispatchers.IO) { instrumentation.targetContext }
+    private val access = localNetworkAccess { instrumentation.targetContext }
+    private val search = NsdSearch(Dispatchers.IO, access) { instrumentation.targetContext }
     private val discovery = NsdDeviceDiscovery(search)
 
     // New keys each time, because the system can remember the announcements of the last run.
@@ -41,7 +44,8 @@ class NsdDeviceDiscoveryTest {
     private val home = KeyFingerprint(randomHex(32))
     private val stranger = KeyFingerprint(randomHex(32))
 
-    private val announcements = mutableListOf<Announcement>()
+    private val announcer = NsdAnnouncer { instrumentation.targetContext }
+    private val announcing = Job()
 
     @BeforeTest
     fun allowLocalNetwork() {
@@ -52,10 +56,7 @@ class NsdDeviceDiscoveryTest {
 
     /** The emulator passes announcements on to the real network, where they would stay for an hour. */
     @AfterTest
-    fun takeAnnouncementsBack() = runBlocking {
-        announcements.forEach { if (!it.isOver.isCompleted) nsd.unregisterService(it) }
-        withTimeout(10.seconds) { announcements.forEach { it.isOver.await() } }
-    }
+    fun takeAnnouncementsBack() = runBlocking { withTimeout(10.seconds) { announcing.cancelAndJoin() } }
 
     /** Several at once, because older versions of Android can look up only one service at a time. */
     @Test
@@ -70,9 +71,13 @@ class NsdDeviceDiscoveryTest {
             assertEquals(setOf(40001), both.getValue(office).map { it.port }.toSet())
             assertEquals(setOf(40003), both.getValue(home).map { it.port }.toSet())
 
+            var wereBothShown = false
             nearby.filterIsInstance<Nearby.Found>().first { found ->
-                if (found.addresses.keys == setOf(office, home)) nsd.unregisterService(officeAnnouncement)
-                found.addresses.keys == setOf(home) && officeAnnouncement.isOver.isCompleted
+                if (found.addresses.keys == setOf(office, home)) {
+                    wereBothShown = true
+                    officeAnnouncement.cancel()
+                }
+                wereBothShown && found.addresses.keys == setOf(home)
             }
         }
         Unit
@@ -83,11 +88,11 @@ class NsdDeviceDiscoveryTest {
     fun startsAsSoonAsTheUserAllowsIt() = runBlocking {
         withTimeout(60.seconds) {
             announce(office, port = 40001)
-            var isAllowed = false
-            val search = NsdSearch(Dispatchers.IO, isAllowed = { isAllowed }) { instrumentation.targetContext }
+            val access = MutableStateFlow(false)
+            val search = NsdSearch(Dispatchers.IO, access) { instrumentation.targetContext }
             val seen = NsdDeviceDiscovery(search)
                 .nearby(setOf(office))
-                .onEach { if (it == Nearby.NotAllowed) isAllowed = true }
+                .onEach { if (it == Nearby.NotAllowed) access.value = true }
                 .transformWhile {
                     emit(it)
                     it == Nearby.NotAllowed || it == Nearby.Found(emptyMap())
@@ -100,7 +105,7 @@ class NsdDeviceDiscoveryTest {
 
     /** The search for paired laptops can still run while the user opens the pairing screen. */
     @Test
-    fun findsWaitingLaptopsDuringAnotherSearch() = runBlocking {
+    fun findsWaitingDevicesDuringAnotherSearch() = runBlocking {
         withTimeout(60.seconds) {
             val name = checkNotNull(DeviceName.from("Büro 😀 " + randomHex(3)))
             announce(office, port = 40001)
@@ -109,9 +114,9 @@ class NsdDeviceDiscoveryTest {
 
             val paired = async { discovery.nearby(setOf(office, home)).firstWith(setOf(office, home)) }
             var wasShown = false
-            NsdPairingDiscovery(search).waitingLaptops().filterIsInstance<WaitingLaptops.Found>().first { found ->
-                val isShown = found.laptops.any { it.name == name && it.address.port == 40003 }
-                if (isShown && !wasShown) nsd.unregisterService(waiting)
+            NsdPairingDiscovery(search).waitingDevices().filterIsInstance<WaitingDevices.Found>().first { found ->
+                val isShown = found.devices.any { it.name == name && it.address.port == 40003 }
+                if (isShown && !wasShown) waiting.cancel()
                 wasShown = wasShown || isShown
                 wasShown && !isShown
             }
@@ -126,26 +131,6 @@ class NsdDeviceDiscoveryTest {
     private fun announce(key: KeyFingerprint, port: Int) =
         announce(receiverAnnouncement(key, port, salt = randomHex(SALT_BYTES)))
 
-    private fun announce(announcement: AnnouncedService): Announcement {
-        val info = NsdServiceInfo().apply {
-            serviceName = announcement.name
-            serviceType = announcement.type
-            port = announcement.port
-            announcement.properties.forEach(::setAttribute)
-        }
-        return Announcement().also {
-            announcements += it
-            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, it)
-        }
-    }
-
-    private class Announcement : NsdManager.RegistrationListener {
-        val isOver = CompletableDeferred<Unit>()
-        override fun onServiceRegistered(info: NsdServiceInfo) = Unit
-        override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) = error("Could not announce: $errorCode")
-        override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = error("Could not stop: $errorCode")
-        override fun onServiceUnregistered(info: NsdServiceInfo) {
-            isOver.complete(Unit)
-        }
-    }
+    private fun announce(service: AnnouncedService): Job =
+        CoroutineScope(Dispatchers.IO + announcing).launch { announcer.announce(service, addresses = emptyList()) }
 }

@@ -2,7 +2,7 @@ package com.manishsubah.freesetu.core.network.discovery
 
 import com.manishsubah.freesetu.core.domain.DeviceName
 import com.manishsubah.freesetu.core.domain.PeerAddress
-import com.manishsubah.freesetu.core.domain.WaitingLaptop
+import com.manishsubah.freesetu.core.domain.WaitingDevice
 import com.manishsubah.freesetu.core.network.pairing.name
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,8 +10,8 @@ import kotlin.test.assertTrue
 
 class PairingAnnouncementTest {
 
-    private val office = WaitingLaptop(name("Office Mac"), PeerAddress("192.168.1.5", 48621))
-    private val home = WaitingLaptop(name("Home PC"), PeerAddress("192.168.1.9", 50000))
+    private val office = WaitingDevice(name("Office Mac"), PeerAddress("192.168.1.5", 48621))
+    private val home = WaitingDevice(name("Home PC"), PeerAddress("192.168.1.9", 50000))
 
     /** If this changes, devices with different app versions cannot find each other. */
     @Test
@@ -39,21 +39,21 @@ class PairingAnnouncementTest {
     @Test
     fun findsLaptopsInAFixedOrder() {
         val services = listOf(service(office), service(home))
-        assertEquals(listOf(home, office), findWaitingLaptops(services))
-        assertEquals(listOf(home, office), findWaitingLaptops(services.reversed()))
+        assertEquals(listOf(home, office), findWaitingDevices(services))
+        assertEquals(listOf(home, office), findWaitingDevices(services.reversed()))
     }
 
     @Test
     fun twoLaptopsWithTheSameNameAreBothShown() {
         val other = office.copy(address = PeerAddress("192.168.1.7", 48621))
-        assertEquals(listOf(office, other), findWaitingLaptops(listOf(service(other), service(office))))
+        assertEquals(listOf(office, other), findWaitingDevices(listOf(service(other), service(office))))
     }
 
     /** The screen needs one row for each address. */
     @Test
     fun oneAddressIsShownOnce() {
         val copies = List(3) { service(office.copy(name = name("Mac $it"))) }
-        assertEquals(1, findWaitingLaptops(copies).size)
+        assertEquals(1, findWaitingDevices(copies).size)
     }
 
     @Test
@@ -66,27 +66,27 @@ class PairingAnnouncementTest {
             good.copy(properties = emptyMap()),
             good.copy(addresses = emptyList()),
         )
-        broken.forEach { assertEquals(emptyList(), findWaitingLaptops(listOf(it)), it.toString()) }
-        assertEquals(listOf(office), findWaitingLaptops(broken + good))
+        broken.forEach { assertEquals(emptyList(), findWaitingDevices(listOf(it)), it.toString()) }
+        assertEquals(listOf(office), findWaitingDevices(broken + good))
     }
 
     /** A name from the network can contain characters that turn the text around or add lines. */
     @Test
     fun cleansTheName() {
         val service = service(office).let { it.copy(properties = it.properties + ("name" to "\u202EOffice\n Mac")) }
-        assertEquals(listOf(office), findWaitingLaptops(listOf(service)))
+        assertEquals(listOf(office), findWaitingDevices(listOf(service)))
     }
 
     /** The phone must never connect to a computer on the internet. */
     @Test
     fun ignoresAddressesOutsideTheLocalNetwork() {
         val outside = listOf("8.8.8.8", "127.0.0.1", "laptop.example.com", "fe80::1").map { PeerAddress(it, 48621) }
-        assertEquals(emptyList(), findWaitingLaptops(outside.map { service(office.copy(address = it)) }))
+        assertEquals(emptyList(), findWaitingDevices(outside.map { service(office.copy(address = it)) }))
         val mixed = service(office).copy(addresses = outside + office.address)
-        assertEquals(listOf(office), findWaitingLaptops(listOf(mixed)))
+        assertEquals(listOf(office), findWaitingDevices(listOf(mixed)))
     }
 
-    private fun service(laptop: WaitingLaptop) = FoundService(
+    private fun service(laptop: WaitingDevice) = FoundService(
         addresses = listOf(laptop.address),
         properties = pairingAnnouncement(laptop.name, laptop.address.port, random = "01234567").properties,
     )

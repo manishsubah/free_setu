@@ -68,7 +68,7 @@ class TlsMatchingHost(
         ) { connection, message ->
             // Taken before our number is sent. With more tries, an attacker could wait for a code that fits.
             if (message is MatchOffer && isFree.compareAndSet(true, false)) {
-                // Other phones would only fail here.
+                // Other devices would only fail here.
                 announcing.cancel()
                 match(connection, message, receivingPort, isSameCode)
             } else {
@@ -95,7 +95,7 @@ class TlsMatchingHost(
         when {
             question == null -> PairingEvent.Failed
             bothAgree(connection, question, isSameCode) ->
-                pairedDevices.saveAndAccept(question.device, connection, own, receivingPort)
+                pairedDevices.saveAndAccept(question.device, offer.port, connection, own, receivingPort)
             else -> PairingEvent.Declined
         }
     } catch (_: IOException) {
@@ -133,7 +133,7 @@ class TlsMatchingHost(
                 try {
                     emit(guestAgrees(connection))
                 } catch (e: IOException) {
-                    // The phone hangs up after our no. That can arrive here before the no itself.
+                    // The guest hangs up after our no. That can arrive here before the no itself.
                     if (!hasRefused.get()) throw e
                 }
             },

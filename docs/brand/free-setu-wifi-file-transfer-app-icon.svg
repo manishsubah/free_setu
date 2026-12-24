@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+     viewBox="0 0 512 512"
+     width="512"
+     height="512"
+     role="img"
+     aria-labelledby="free-setu-icon-title free-setu-icon-desc"
+     xml:lang="en">
+  <title id="free-setu-icon-title">Free Setu app icon — private Wi-Fi file transfer</title>
+  <desc id="free-setu-icon-desc">
+    Free Setu icon: a phone and a laptop become the two towers of a setu, or bridge. A teal span carries one file between them. The empty gap below means there is no cloud in the middle — files move directly on the same Wi-Fi.
+  </desc>
+  <metadata>
+    <rdf:RDF>
+      <rdf:Description rdf:about="https://github.com/manishsubah/free_file_sharing">
+        <dc:title>Free Setu app icon</dc:title>
+        <dc:description>Unique SVG icon for Free Setu, a Kotlin Multiplatform app that sends files directly between Android phones and Windows or Mac laptops on the same Wi-Fi.</dc:description>
+        <dc:subject>Free Setu, Wi-Fi file sharing, Android, Mac, Windows, peer to peer transfer</dc:subject>
+        <dc:type>Image</dc:type>
+        <dc:format>image/svg+xml</dc:format>
+      </rdf:Description>
+    </rdf:RDF>
+  </metadata>
+
+  <defs>
+    <linearGradient id="field" x1="40" y1="8" x2="472" y2="504" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#146F66"/>
+      <stop offset="0.5" stop-color="#0A4A43"/>
+      <stop offset="1" stop-color="#052824"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="150" cy="90" r="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9EF2E4" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#9EF2E4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tower" x1="90" y1="160" x2="430" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D4EDE7"/>
+    </linearGradient>
+    <linearGradient id="span" x1="150" y1="120" x2="380" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D4FBF3"/>
+      <stop offset="0.5" stop-color="#9EF2E4"/>
+      <stop offset="1" stop-color="#74D0C3"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="222" y1="96" x2="290" y2="186" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E7F6F2"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#field)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+
+  <!-- Phone pylon -->
+  <rect x="84" y="196" width="136" height="236" rx="36" fill="url(#tower)"/>
+  <rect x="110" y="228" width="84" height="160" rx="14" fill="#0A3F39"/>
+  <rect x="136" y="400" width="32" height="8" rx="4" fill="#8AADA6"/>
+
+  <!-- Laptop pylon, larger so it balances the phone -->
+  <rect x="286" y="236" width="148" height="116" rx="18" fill="url(#tower)"/>
+  <rect x="306" y="256" width="108" height="76" rx="10" fill="#0A3F39"/>
+  <path d="M268 356h184c8 0 14 6 14 14v2c0 10-8 18-18 18H268c-10 0-18-8-18-18v-2c0-8 6-14 14-14z" fill="#F4FBF8"/>
+  <rect x="338" y="368" width="44" height="7" rx="3.5" fill="#8AADA6"/>
+
+  <!-- Gentler setu deck: a bridge, not a headphone arc -->
+  <path d="M152 204 C176 148 336 148 360 248"
+        fill="none"
+        stroke="#042824"
+        stroke-opacity="0.26"
+        stroke-width="42"
+        stroke-linecap="round"/>
+  <path d="M152 200 C176 144 336 144 360 244"
+        fill="none"
+        stroke="url(#span)"
+        stroke-width="32"
+        stroke-linecap="round"/>
+  <path d="M176 176 C214 142 304 142 338 196"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-opacity="0.32"
+        stroke-width="6"
+        stroke-linecap="round"/>
+
+  <!-- File crossing the setu -->
+  <g transform="translate(256 164)">
+    <path d="M-32-42h38l26 26v62c0 9-7 16-16 16H-32c-9 0-16-7-16-16V-26c0-9 7-16 16-16z"
+          fill="url(#paper)"/>
+    <path d="M6-42v18c0 7 5 12 12 12h18z" fill="#7DCCC0"/>
+    <rect x="-18" y="6" width="32" height="6" rx="3" fill="#0A4A43" opacity="0.30"/>
+    <rect x="-18" y="18" width="22" height="6" rx="3" fill="#0A4A43" opacity="0.18"/>
+  </g>
+</svg>

@@ -2,7 +2,7 @@
 
 Send files directly between Android phones and Windows or Mac laptops on the same Wi-Fi. No cloud, no account.
 
-Built with Kotlin Multiplatform and Compose Multiplatform. **Early development:** pair a phone with a laptop once by scanning a QR code or comparing a 6-digit code, then tap the laptop to send files. The phone finds the laptop on the Wi-Fi by itself. Sending from the laptop comes later.
+Built with Kotlin Multiplatform and Compose Multiplatform. **Early development:** pair any two devices once by scanning a QR code or comparing a 6-digit code, then tap a device to send files in either direction. Paired devices find each other on the Wi-Fi by themselves.
 
 ## Run
 

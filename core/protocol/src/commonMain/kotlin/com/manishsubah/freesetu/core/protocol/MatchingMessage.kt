@@ -28,14 +28,24 @@ value class Commitment(val hex: String) {
     }
 }
 
-data class MatchOffer(val commitment: Commitment, val name: DeviceName, val kind: DeviceKind) : PairingMessage
+/** The [port] means the same as in [PairRequest]. */
+data class MatchOffer(
+    val commitment: Commitment,
+    val name: DeviceName,
+    val kind: DeviceKind,
+    val port: Int? = null,
+) : PairingMessage {
+    init {
+        requirePort(port)
+    }
+}
 
 data class MatchNumber(val number: MatchingNumber, val name: DeviceName, val kind: DeviceKind) : PairingMessage
 
 /** Opens the envelope. */
 data class MatchReveal(val number: MatchingNumber) : PairingMessage
 
-/** The user of the phone saw the same code on both devices. */
+/** The user of the guest device saw the same code on both devices. */
 @Serializable
 data object MatchConfirmed : PairingMessage
 

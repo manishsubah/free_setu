@@ -15,17 +15,22 @@ import com.manishsubah.freesetu.core.protocol.PairingMessage
 import java.io.IOException
 
 /**
- * The last step on the laptop, after the user agreed.
+ * The last step on the host, after the user agreed.
  *
- * Saved before the answer. Otherwise the phone could believe in a pairing that this device does not know.
+ * Saved before the answer. Otherwise the guest could believe in a pairing that this device does not know.
+ *
+ * The guest receives at [guestPort], and this device at [receivingPort].
  */
 internal suspend fun PairedDevices.saveAndAccept(
     guest: PairingRequest,
+    guestPort: Int?,
     connection: SecureConnection,
     own: OwnDevice,
     receivingPort: Int,
 ): PairingEvent.Ended {
-    val device = PairedDevice(guest.key, guest.name.value, guest.kind)
+    val host = connection.peerHost
+    val address = if (host != null && guestPort != null) PeerAddress(host, guestPort) else null
+    val device = PairedDevice(guest.key, guest.name.value, guest.kind, address)
     if (!save(device)) {
         connection.sendIfConnected(PairRefused(PairRefusal.CannotSave))
         return PairingEvent.Failed
@@ -34,20 +39,20 @@ internal suspend fun PairedDevices.saveAndAccept(
     return PairingEvent.Paired(device)
 }
 
-/** The last step on the phone. [address] is where the laptop was reached for pairing. */
+/** The last step on the guest. [address] is where the host was reached for pairing. */
 internal suspend fun PairedDevices.saveWhenAccepted(
     answer: PairingMessage,
     connection: SecureConnection,
     address: PeerAddress,
 ): PairingOutcome = when (answer) {
     is PairAccepted -> {
-        val laptop = PairedDevice(
+        val host = PairedDevice(
             key = connection.peer,
             name = answer.name.value,
             kind = answer.kind,
             address = PeerAddress(address.host, answer.port),
         )
-        if (save(laptop)) PairingOutcome.Paired(laptop) else PairingOutcome.Failed
+        if (save(host)) PairingOutcome.Paired(host) else PairingOutcome.Failed
     }
     is PairRefused -> when (answer.reason) {
         PairRefusal.CodeNotValid -> PairingOutcome.CodeNotValid

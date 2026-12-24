@@ -66,6 +66,6 @@ class TlsPairingHost(
             connection.sendIfConnected(PairRefused(PairRefusal.Declined))
             return PairingEvent.Declined
         }
-        return pairedDevices.saveAndAccept(guest, connection, ownDevice(), receivingPort)
+        return pairedDevices.saveAndAccept(guest, request.port, connection, ownDevice(), receivingPort)
     }
 }

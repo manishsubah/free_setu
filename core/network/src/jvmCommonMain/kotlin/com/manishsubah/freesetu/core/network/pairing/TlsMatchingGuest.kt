@@ -32,6 +32,7 @@ class TlsMatchingGuest(
     private val ioDispatcher: CoroutineDispatcher,
     private val connector: TlsPeerConnector,
     private val pairedDevices: PairedDevices,
+    private val receivingPort: () -> Int?,
     private val ownDevice: () -> OwnDevice,
 ) : MatchingGuest {
 
@@ -59,14 +60,14 @@ class TlsMatchingGuest(
         val own = ownDevice()
         val math = MatchingMath(guest = connector.ownKey(), host = connection.peer)
         val ownNumber = MatchingNumber(randomHex(MatchingNumber.BYTES))
-        connection.send(MatchOffer(math.commitment(ownNumber), own.name, own.kind))
+        connection.send(MatchOffer(math.commitment(ownNumber), own.name, own.kind, receivingPort()))
         val host = connection.receivePairingMessage() as? MatchNumber ?: throw IOException("Unexpected message")
         connection.send(MatchReveal(ownNumber))
         val device = PairingRequest(host.name, host.kind, connection.peer)
         return MatchingQuestion(device, math.code(ownNumber, host.number))
     }
 
-    /** Returns the laptop's answer, or our own no when it comes first. */
+    /** Returns the host's answer, or our own no when it comes first. */
     private suspend fun askBothUsers(
         connection: SecureConnection,
         question: MatchingQuestion,
@@ -91,13 +92,13 @@ class TlsMatchingGuest(
                 try {
                     emit(connection.awaitPairingMessage(ioDispatcher))
                 } catch (e: IOException) {
-                    // The laptop hangs up after our no. That can arrive here before the no itself.
+                    // The host hangs up after our no. That can arrive here before the no itself.
                     if (!hasRefused.get()) throw e
                 }
             },
         ).first()
-        // The laptop cannot decide for the user of this device.
-        if (answer is PairAccepted && !hasConfirmed.get()) throw IOException("The laptop did not wait")
+        // The host cannot decide for the user of this device.
+        if (answer is PairAccepted && !hasConfirmed.get()) throw IOException("The host did not wait")
         return answer
     }
 }

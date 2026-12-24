@@ -1,7 +1,7 @@
 package com.manishsubah.freesetu.core.network.transfer
 
-import com.manishsubah.freesetu.core.domain.FileOffer
 import com.manishsubah.freesetu.core.domain.FileSink
+import com.manishsubah.freesetu.core.domain.IncomingOffer
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.ReceiveFailure
@@ -33,7 +33,7 @@ internal val DECISION_TIMEOUT = 2.minutes
 internal class FileReceiver(
     private val sink: FileSink,
     private val trustedKeys: StateFlow<Set<KeyFingerprint>>,
-    private val shouldAccept: suspend (List<FileOffer>) -> Boolean,
+    private val shouldAccept: suspend (IncomingOffer) -> Boolean,
     private val onEvent: suspend (ListenerEvent) -> Unit,
     private val decisionTimeout: Duration = DECISION_TIMEOUT,
 ) {
@@ -67,7 +67,7 @@ internal class FileReceiver(
     private suspend fun isAccepted(offer: Offer, peer: KeyFingerprint): Boolean =
         withTimeoutOrNull(decisionTimeout) {
             merge(
-                flow { emit(shouldAccept(offer.files)) },
+                flow { emit(shouldAccept(IncomingOffer(peer, offer.files))) },
                 flow { untilRemoved(peer); emit(false) },
             ).first()
         } ?: false

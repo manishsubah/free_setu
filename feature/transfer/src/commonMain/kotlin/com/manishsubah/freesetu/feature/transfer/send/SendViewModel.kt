@@ -21,10 +21,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** A laptop whose [key] the user already trusts. Files go to that key only, whoever answers at the [addresses]. */
+/** A device whose [key] the user already trusts. Files go to that key only, whoever answers at the [addresses]. */
 data class SendTarget(val name: String, val addresses: List<PeerAddress>, val key: KeyFingerprint)
 
-/** [target] is null until a laptop has been chosen. */
+/** [target] is null until a device has been chosen. */
 data class SendUiState(val target: SendTarget? = null, val step: SendStep = SendStep.Ready())
 
 sealed interface SendStep {
@@ -48,15 +48,15 @@ class SendViewModel(private val sender: FileSender, private val pairedDevices: P
     private var sending: Job? = null
 
     init {
-        stopWhenTheLaptopIsRemoved()
+        stopWhenTheDeviceIsRemoved()
     }
 
-    private fun stopWhenTheLaptopIsRemoved() {
+    private fun stopWhenTheDeviceIsRemoved() {
         var pairedKeys = emptySet<KeyFingerprint>()
         pairedDevices.all()
             .onEach { devices ->
                 val keys = devices.map { it.key }.toSet()
-                // Not simply "is missing": a laptop that was paired a moment ago may not be in this list yet.
+                // Not simply "is missing": a device that was paired a moment ago may not be in this list yet.
                 val removed = pairedKeys - keys
                 pairedKeys = keys
                 if (_state.value.target?.key in removed) forgetTarget()

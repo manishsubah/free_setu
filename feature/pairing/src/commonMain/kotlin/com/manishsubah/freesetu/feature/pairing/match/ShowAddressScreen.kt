@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
@@ -25,17 +27,21 @@ import com.manishsubah.freesetu.feature.pairing.resources.preparing_address
 import com.manishsubah.freesetu.feature.pairing.resources.show_no_network
 import com.manishsubah.freesetu.feature.pairing.resources.show_title
 import com.manishsubah.freesetu.feature.pairing.resources.try_again
-import com.manishsubah.freesetu.feature.pairing.resources.waiting_for_phone
+import com.manishsubah.freesetu.feature.pairing.resources.waiting_for_match
 import com.manishsubah.freesetu.feature.pairing.resources.waiting_too_long
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-/** For phones that cannot scan. The phone can find this device only while this is open. [receivingPort] is where this device receives files. The phone saves it for later. */
+/**
+ * For devices that cannot scan. They can find this device only while this is open. [receivingPort] is where this device
+ * receives files. The other one saves it for later.
+ */
 @Composable
 fun ShowAddressScreen(
     receivingPort: Int,
     onBack: () -> Unit,
+    onDone: () -> Unit,
     viewModel: ShowAddressViewModel = koinViewModel { parametersOf(receivingPort) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -43,18 +49,24 @@ fun ShowAddressScreen(
         ScreenTitle(stringResource(Res.string.show_title), onBack = onBack)
         when (val current = state) {
             ShowAddressUiState.Preparing -> LoadingMessage(stringResource(Res.string.preparing_address))
-            is ShowAddressUiState.WaitingForPhone -> {
+            is ShowAddressUiState.WaitingForDevice -> {
                 Text(stringResource(Res.string.choose_help), textAlign = TextAlign.Center)
-                Text(current.ownName, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text(
+                    text = current.ownName,
+                    // A phone that turns its screen off also stops answering.
+                    modifier = Modifier.keepScreenOn(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
+                )
                 Text(stringResource(Res.string.address_help), textAlign = TextAlign.Center)
                 current.addresses.forEach { Address(it) }
                 Text(stringResource(Res.string.address_limits), textAlign = TextAlign.Center)
             }
             is ShowAddressUiState.Comparing -> CodeQuestion(current.question, viewModel::onAnswer)
-            ShowAddressUiState.WaitingForAnswer -> LoadingMessage(stringResource(Res.string.waiting_for_phone))
+            ShowAddressUiState.WaitingForAnswer -> LoadingMessage(stringResource(Res.string.waiting_for_match))
             is ShowAddressUiState.Paired -> {
                 SuccessMessage(stringResource(Res.string.paired, current.deviceName))
-                PrimaryButton(stringResource(Res.string.done), onBack)
+                PrimaryButton(stringResource(Res.string.done), onDone)
             }
             is ShowAddressUiState.Problem -> {
                 ErrorMessage(problemText(current))

@@ -13,12 +13,13 @@ import com.manishsubah.freesetu.core.protocol.PairRequest
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
-/** A laptop can have several addresses, and most of them may not answer. */
+/** A host can have several addresses, and most of them may not answer. */
 private val TIMEOUT_PER_ADDRESS = 5.seconds
 
 class TlsPairingGuest(
     private val connector: TlsPeerConnector,
     private val pairedDevices: PairedDevices,
+    private val receivingPort: () -> Int?,
     private val ownDevice: () -> OwnDevice,
 ) : PairingGuest {
 
@@ -49,8 +50,8 @@ class TlsPairingGuest(
         address: PeerAddress,
     ): PairingOutcome {
         val own = ownDevice()
-        connection.send(PairRequest(invitation.token, own.name, own.kind))
-        // The user of the laptop needs time to answer.
+        connection.send(PairRequest(invitation.token, own.name, own.kind, receivingPort()))
+        // The user of the host needs time to answer.
         connection.setIdleTimeout(PAIRING_DECISION_TIMEOUT + 10.seconds)
         return pairedDevices.saveWhenAccepted(connection.receivePairingMessage(), connection, address)
     }

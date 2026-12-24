@@ -56,6 +56,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 private const val RECEIVING_PORT = 48620
+private const val PHONE_PORT = 48777
 
 /** Pairs a phone and a laptop with a 6-digit code, over real TLS on this device. */
 class MatchingTest {
@@ -69,6 +70,8 @@ class MatchingTest {
     private val questionsOnPhone = ConcurrentLinkedQueue<MatchingQuestion>()
     private val events = Channel<MatchingEvent>(Channel.UNLIMITED)
     private val announcer = MemoryAnnouncer()
+    private var hostKind = DeviceKind.Laptop
+    private var guestKind = DeviceKind.Phone
 
     // Normal use
 
@@ -79,7 +82,9 @@ class MatchingTest {
         val expectedLaptop = PairedDevice(
             laptop.fingerprint, "Office Mac", DeviceKind.Laptop, PeerAddress("127.0.0.1", RECEIVING_PORT),
         )
-        val expectedPhone = PairedDevice(phone.fingerprint, "Pixel 10", DeviceKind.Phone)
+        val expectedPhone = PairedDevice(
+            phone.fingerprint, "Pixel 10", DeviceKind.Phone, PeerAddress("127.0.0.1", PHONE_PORT),
+        )
         assertEquals(PairingOutcome.Paired(expectedLaptop), outcome)
         assertEquals(PairingEvent.Paired(expectedPhone), result())
         assertEquals(listOf(expectedLaptop), savedByPhone.devices.value)
@@ -90,6 +95,17 @@ class MatchingTest {
         assertEquals(onLaptop.code.digits, onPhone.code.digits)
         assertEquals("Pixel 10", onLaptop.device.name.value)
         assertEquals("Office Mac", onPhone.device.name.value)
+    }
+
+    @Test
+    fun anyTwoKindsOfDevicesCanPair() = matchingTest {
+        for (host in DeviceKind.entries) for (guest in DeviceKind.entries) {
+            hostKind = host
+            guestKind = guest
+            val outcome = assertIs<PairingOutcome.Paired>(guest().pair(waitForGuest()))
+            assertEquals(host, outcome.device.kind)
+            assertEquals(guest, assertIs<PairingEvent.Paired>(result()).device.kind)
+        }
     }
 
     @Test
@@ -388,7 +404,7 @@ class MatchingTest {
         identity: DeviceIdentity = laptop,
         saved: MemoryDevices = savedByLaptop,
     ) = TlsMatchingHost(
-        Dispatchers.IO, saved, announcer, { OwnDevice(name("Office Mac"), DeviceKind.Laptop) }, port, limits, { addresses },
+        Dispatchers.IO, saved, announcer, { OwnDevice(name("Office Mac"), hostKind) }, port, limits, { addresses },
     ) { identity }
 
     private lateinit var scope: CoroutineScope
@@ -409,9 +425,9 @@ class MatchingTest {
     private suspend fun result() = assertIs<MatchingEvent.Ended>(events.receive()).result
 
     private inner class Guest(identity: DeviceIdentity, private val isSameCode: suspend (MatchingQuestion) -> Boolean) {
-        private val guest = TlsMatchingGuest(Dispatchers.IO, TlsPeerConnector(Dispatchers.IO) { identity }, savedByPhone) {
-            OwnDevice(name("Pixel 10"), DeviceKind.Phone)
-        }
+        private val guest = TlsMatchingGuest(
+            Dispatchers.IO, TlsPeerConnector(Dispatchers.IO) { identity }, savedByPhone, { PHONE_PORT },
+        ) { OwnDevice(name("Pixel 10"), guestKind) }
 
         suspend fun pair(address: PeerAddress) = guest.pair(address) { questionsOnPhone += it; isSameCode(it) }
     }

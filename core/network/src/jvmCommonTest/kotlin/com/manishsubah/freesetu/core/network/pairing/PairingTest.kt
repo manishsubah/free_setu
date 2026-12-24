@@ -33,6 +33,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -52,6 +53,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 private const val RECEIVING_PORT = 48620
+private const val PHONE_PORT = 48777
 
 /** Pairs a phone and a laptop over real TLS on this device. */
 class PairingTest {
@@ -63,6 +65,8 @@ class PairingTest {
     private val savedByPhone = MemoryDevices()
     private val questions = ConcurrentLinkedQueue<PairingRequest>()
     private val events = Channel<PairingEvent>(Channel.UNLIMITED)
+    private var hostKind = DeviceKind.Laptop
+    private var guestKind = DeviceKind.Phone
 
     // Normal use
 
@@ -74,12 +78,32 @@ class PairingTest {
         val expectedLaptop = PairedDevice(
             laptop.fingerprint, "Office Mac", DeviceKind.Laptop, PeerAddress("127.0.0.1", RECEIVING_PORT),
         )
-        val expectedPhone = PairedDevice(phone.fingerprint, "Pixel 10", DeviceKind.Phone)
+        val expectedPhone = PairedDevice(
+            phone.fingerprint, "Pixel 10", DeviceKind.Phone, PeerAddress("127.0.0.1", PHONE_PORT),
+        )
         assertEquals(PairingOutcome.Paired(expectedLaptop), outcome)
         assertEquals(PairingEvent.Paired(expectedPhone), events.receive())
         assertEquals(listOf(expectedLaptop), savedByPhone.devices.value)
         assertEquals(listOf(expectedPhone), savedByLaptop.devices.value)
         assertEquals("Pixel 10", questions.single().name.value)
+    }
+
+    @Test
+    fun anyTwoKindsOfDevicesCanPair() = pairingTest {
+        for (host in DeviceKind.entries) for (guest in DeviceKind.entries) {
+            hostKind = host
+            guestKind = guest
+            val outcome = assertIs<PairingOutcome.Paired>(guest().pair(invite()))
+            assertEquals(host, outcome.device.kind)
+            assertEquals(guest, assertIs<PairingEvent.Paired>(events.receive()).device.kind)
+        }
+    }
+
+    /** It can still send, and the laptop can find it by searching later. */
+    @Test
+    fun aPhoneThatCannotReceiveIsSavedWithoutAnAddress() = pairingTest {
+        assertIs<PairingOutcome.Paired>(guest(port = null).pair(invite()))
+        assertNull(savedByLaptop.devices.value.single().address)
     }
 
     @Test
@@ -282,13 +306,13 @@ class PairingTest {
 
     private fun host(limits: PairingLimits = PairingLimits(), addresses: List<String> = listOf("127.0.0.1")) =
         TlsPairingHost(
-            Dispatchers.IO, savedByLaptop, { OwnDevice(name("Office Mac"), DeviceKind.Laptop) }, freeLoopbackPort(), limits,
+            Dispatchers.IO, savedByLaptop, { OwnDevice(name("Office Mac"), hostKind) }, freeLoopbackPort(), limits,
             { addresses },
         ) { laptop }
 
-    private fun guest(identity: DeviceIdentity = phone) = TlsPairingGuest(
-        TlsPeerConnector(Dispatchers.IO) { identity }, savedByPhone,
-    ) { OwnDevice(name("Pixel 10"), DeviceKind.Phone) }
+    private fun guest(identity: DeviceIdentity = phone, port: Int? = PHONE_PORT) = TlsPairingGuest(
+        TlsPeerConnector(Dispatchers.IO) { identity }, savedByPhone, { port },
+    ) { OwnDevice(name("Pixel 10"), guestKind) }
 
     private suspend fun connect(identity: DeviceIdentity, invitation: PairingInvitation): SecureConnection {
         val address = invitation.addresses.first()

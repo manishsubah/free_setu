@@ -5,17 +5,19 @@
 
     <string name="try_again">Try again</string>
     <string name="failed">The devices could not make a secure connection.</string>
-    <string name="permission_needed">Free Setu needs local network access to find your laptop. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
+    <string name="permission_needed">Free Setu needs local network access to find your other device. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
     <string name="choose_files">Choose files</string>
     <string name="too_many_files">You can send up to %1$d files at once. Choose fewer files.</string>
     <string name="cancel">Cancel</string>
     <string name="opening_files">Preparing…</string>
-    <string name="waiting_for_answer">Press Accept on the laptop to receive %1$s</string>
+    <string name="waiting_for_answer">Press Accept on the other device to receive %1$s</string>
     <plurals name="waiting_for_answer_files">
-        <item quantity="one">Press Accept on the laptop to receive %1$d file</item>
-        <item quantity="other">Press Accept on the laptop to receive %1$d files</item>
+        <item quantity="one">Press Accept on the other device to receive %1$d file</item>
+        <item quantity="other">Press Accept on the other device to receive %1$d files</item>
     </plurals>
     <string name="sending">Sending %1$s</string>
+    <string name="sending_to">Sending to %1$s</string>
+    <string name="show_sending">Show or cancel</string>
     <string name="sent">Sent %1$s</string>
     <plurals name="sent_files">
         <item quantity="one">Sent %1$d file</item>
@@ -25,24 +27,24 @@
     <string name="nothing_sent">Nothing was sent.</string>
     <string name="file_sent">Sent</string>
     <string name="unknown_file">A file that could not be opened</string>
-    <string name="send_cancelled">Cancelled. Files that had already arrived stay on the laptop.</string>
-    <string name="send_declined">The laptop declined.</string>
-    <string name="send_busy">The laptop is busy with another transfer. Try again soon.</string>
-    <string name="send_no_space">The laptop does not have enough free space.</string>
-    <string name="send_unreadable">Could not be read, or it changed while it was being sent. Copy it to this phone and try again.</string>
-    <string name="send_not_saved">The laptop could not save it. Try again.</string>
+    <string name="send_cancelled">Cancelled. Files that had already arrived stay on the other device.</string>
+    <string name="send_declined">The other device declined.</string>
+    <string name="send_busy">The other device is busy with another transfer. Try again soon.</string>
+    <string name="send_no_space">The other device does not have enough free space.</string>
+    <string name="send_unreadable">Could not be read, or it changed while it was being sent. Copy it to this device and try again.</string>
+    <string name="send_not_saved">The other device could not save it. Try again.</string>
     <string name="send_title">Send to %1$s</string>
-    <string name="send_help">Choose files. The laptop asks before it saves them.</string>
-    <string name="send_unreachable">No answer. Open Free Setu on the laptop, and check that both devices are on the same Wi-Fi. If the laptop is not marked as nearby on the Devices screen, pair again.</string>
-    <string name="send_not_recognized">The laptop does not recognize this phone. Pair again.</string>
-    <string name="send_wrong_device">A different device answered, so nothing was sent. Go back, wait until your laptop is marked as nearby, and try again.</string>
+    <string name="send_help">Choose files. The other device asks before it saves them.</string>
+    <string name="send_unreachable">No answer. Open Free Setu on the other device and keep it on the screen. Check that both devices are on the same Wi-Fi. If the other device is still not marked as nearby on the Devices screen, pair again.</string>
+    <string name="send_not_recognized">The other device does not recognize this one. Pair again.</string>
+    <string name="send_wrong_device">A different device answered, so nothing was sent. Go back, wait until your device is marked as nearby, and try again.</string>
 
     <string name="receive_title">Ready to receive</string>
     <string name="starting">Starting…</string>
-    <string name="no_network">This computer is not connected to a network.</string>
+    <string name="no_network">This device is not connected to a network.</string>
     <plurals name="files_offered">
-        <item quantity="one">The phone wants to send you a file</item>
-        <item quantity="other">The phone wants to send you %1$d files</item>
+        <item quantity="one">%1$s wants to send you a file</item>
+        <item quantity="other">%1$s wants to send you %2$d files</item>
     </plurals>
     <string name="total_size">%1$s in total</string>
     <string name="accept">Accept</string>
@@ -56,10 +58,10 @@
     <string name="received_some">Saved %1$d of %2$d files in Downloads, Free Setu</string>
     <string name="nothing_saved">Nothing was saved.</string>
     <string name="file_saved">Saved</string>
-    <string name="receive_cancelled">Cancelled on the phone</string>
-    <string name="receive_unreadable">The phone could not read it</string>
+    <string name="receive_cancelled">Cancelled by the sender</string>
+    <string name="receive_unreadable">The sender could not read it</string>
     <string name="receive_damaged">Damaged on the way</string>
     <string name="receive_no_space">Not enough free space</string>
     <string name="receive_cannot_save">Could not be saved</string>
-    <string name="listen_failed">Could not start listening for phones.</string>
+    <string name="listen_failed">This device cannot receive files right now. Restart the app to try again.</string>
 </resources>

@@ -13,26 +13,28 @@ class PairingCodecTest {
 
     private val token = "0123456789abcdef".repeat(2)
     private val name = checkNotNull(DeviceName.from("Pixel 10"))
-    private val request = PairRequest(PairingToken(token), name, DeviceKind.Phone)
+    private val request = PairRequest(PairingToken(token), name, DeviceKind.Phone, port = 48620)
     private val hash = "0123456789abcdef".repeat(4)
-    private val matchOffer = MatchOffer(Commitment(hash), name, DeviceKind.Phone)
+    private val matchOffer = MatchOffer(Commitment(hash), name, DeviceKind.Phone, port = 48620)
     private val matchNumber = MatchNumber(MatchingNumber(hash), name, DeviceKind.Laptop)
     private val matchReveal = MatchReveal(MatchingNumber(hash))
 
     @Test
     fun messagesArriveUnchanged() {
         val messages = PairRefusal.entries.map(::PairRefused) + request + PairAccepted(name, DeviceKind.Laptop, 48620) +
-            matchOffer + matchNumber + matchReveal + MatchConfirmed
+            matchOffer + matchNumber + matchReveal + MatchConfirmed + request.copy(port = null) + matchOffer.copy(port = null)
         messages.forEach { assertEquals(it, decode(PairingCodec.encode(it))) }
     }
 
     /** Other versions of the app must understand these bytes, so a change here needs a new protocol version. */
     @Test
     fun theFormatDoesNotChangeByAccident() {
-        assertEquals("""{"token":"$token","name":"Pixel 10","kind":"phone"}""", json(request))
+        assertEquals("""{"token":"$token","name":"Pixel 10","kind":"phone","port":48620}""", json(request))
+        // This device cannot receive right now.
+        assertEquals("""{"token":"$token","name":"Pixel 10","kind":"phone"}""", json(request.copy(port = null)))
         assertEquals("""{"name":"Pixel 10","kind":"laptop","port":5}""", json(PairAccepted(name, DeviceKind.Laptop, 5)))
         assertEquals("""{"reason":"code_not_valid"}""", json(PairRefused(PairRefusal.CodeNotValid)))
-        assertEquals("""{"commitment":"$hash","name":"Pixel 10","kind":"phone"}""", json(matchOffer))
+        assertEquals("""{"commitment":"$hash","name":"Pixel 10","kind":"phone","port":48620}""", json(matchOffer))
         assertEquals("""{"number":"$hash","name":"Pixel 10","kind":"laptop"}""", json(matchNumber))
         assertEquals("""{"number":"$hash"}""", json(matchReveal))
         assertEquals("{}", json(MatchConfirmed))
@@ -70,12 +72,15 @@ class PairingCodecTest {
                 """{"token":"$token","name":"a","kind":"toaster"}""",
                 """{"token":"$token","name":"a"}""",
                 """{"token":"$token","name":"a","kind":"phone","admin":true}""",
+                """{"token":"$token","name":"a","kind":"phone","port":0}""",
+                """{"token":"$token","name":"a","kind":"phone","port":"abc"}""",
                 "[]", "null", "{",
             ),
             FrameType.PairAccepted to listOf(0, -1, 65536).map { """{"name":"a","kind":"laptop","port":$it}""" },
             FrameType.MatchOffer to listOf(
                 """{"commitment":"${hash}0","name":"a","kind":"phone"}""",
                 """{"commitment":"$hash","name":"\n","kind":"phone"}""",
+                """{"commitment":"$hash","name":"a","kind":"phone","port":65536}""",
             ),
             FrameType.MatchNumber to listOf("""{"number":"${"G".repeat(64)}","name":"a","kind":"laptop"}"""),
             FrameType.MatchReveal to listOf("""{"number":""}""", "{}"),

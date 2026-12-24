@@ -2,37 +2,43 @@
     <string name="paired">Paired with %1$s</string>
     <string name="done">Done</string>
 
-    <string name="show_title">Pair a phone</string>
+    <string name="pair_title">Pair a device</string>
+    <string name="pair_help">Open Free Setu on both devices and press Pair a device. One of them shows a code. The other one scans it, or finds the device in a list.</string>
+    <string name="scan_title">Scan a code</string>
+    <string name="find_title">Find a device</string>
+    <string name="show_title">Show a code</string>
+    <string name="pair_not_allowed">Free Setu needs local network access, so the other device can connect. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
+
     <string name="preparing_code">Preparing the code…</string>
-    <string name="show_help">Open Free Setu on the phone, press Pair with a laptop, and scan this.</string>
+    <string name="show_help">On the other device, press Pair a device and then Scan a code.</string>
     <string name="qr_code">QR code for pairing</string>
     <string name="show_limits">The code works once, for 2 minutes. Show it only to people you trust.</string>
     <string name="ask_title">Pair with %1$s?</string>
-    <string name="ask_help">This phone will be able to connect without asking. You still choose whether to accept its files. Press Pair only if this is the phone you just used.</string>
+    <string name="ask_help">It will be able to connect without asking. You still choose whether to accept its files. Press Pair only if this is the device you just used.</string>
     <string name="ask_yes">Pair</string>
     <string name="ask_no">Do not pair</string>
     <string name="saving">Saving…</string>
     <string name="new_code">Show a new code</string>
-    <string name="show_declined">The phone was not paired.</string>
+    <string name="show_declined">The other device was not paired.</string>
     <string name="show_expired">The code expired.</string>
-    <string name="show_no_network">This computer is not connected to a network. Connect to the same Wi-Fi as the phone.</string>
+    <string name="show_no_network">This device is not connected to a network. Connect it to the same Wi-Fi as the other device.</string>
     <string name="show_failed">Pairing did not work. Try again with a new code.</string>
 
-    <string name="scan_title">Pair with a laptop</string>
-    <string name="scan_help">Open Free Setu on the laptop and press Pair a phone. Then scan the code it shows.</string>
+    <string name="scan_help">On the other device, press Pair a device and then Show a code. Then scan it here.</string>
     <string name="scan">Scan QR code</string>
     <string name="scanning">Opening the scanner…</string>
-    <string name="waiting_for_laptop">Press Pair on the laptop</string>
-    <string name="permission_needed">Free Setu needs local network access to reach your laptop. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
-    <string name="scan_unavailable">The scanner is not ready. Google Play services may still be installing it. Try again in a minute, or type the address instead.</string>
+    <string name="waiting_for_pair">Press Pair on the other device</string>
+    <string name="permission_needed">Free Setu needs local network access to reach your other device. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
+    <string name="scan_unavailable">The scanner is not ready. Google Play services may still be installing it. Try again in a minute, or press Can’t scan?</string>
     <string name="scan_other_code">This is not a Free Setu pairing code.</string>
-    <string name="scan_code_not_valid">This code has expired or was already used. Show a new code on the laptop.</string>
-    <string name="scan_declined">The laptop did not agree to pair.</string>
-    <string name="scan_unreachable">The laptop did not answer. Check that the code is still on its screen, and that both devices are on the same Wi-Fi.</string>
-    <string name="scan_wrong_device">A different device answered, so pairing was stopped. Show a new code on the laptop and try again.</string>
-    <string name="scan_failed">Pairing did not work. Show a new code on the laptop and try again.</string>
+    <string name="scan_code_not_valid">This code has expired or was already used. Show a new code on the other device.</string>
+    <string name="scan_declined">The other device did not agree to pair.</string>
+    <string name="scan_unreachable">The other device did not answer. Check that the code is still on its screen, and that both devices are on the same Wi-Fi.</string>
+    <string name="scan_wrong_device">A different device answered, so pairing was stopped. Show a new code and try again.</string>
+    <string name="scan_failed">Pairing did not work. Show a new code on the other device and try again.</string>
 
     <string name="cannot_scan">Can’t scan?</string>
+    <string name="other_cannot_scan">The other device can’t scan</string>
     <string name="code_title">Does %1$s show the same code?</string>
     <string name="code_help">Compare all 6 digits. If they are different, another device may be between these two.</string>
     <string name="code_matches">It matches</string>
@@ -41,21 +47,20 @@
     <string name="match_failed">Pairing did not work. Start again on both devices.</string>
 
     <string name="preparing_address">Preparing…</string>
-    <string name="address_help">If the phone does not show it, type this address there. On a Mac, also check that Free Setu is allowed in System Settings, under Privacy &amp; Security, Local Network.</string>
-    <string name="choose_help">Open Free Setu on the phone, press Pair with a laptop, and then Can’t scan? Choose this laptop there:</string>
-    <string name="address_limits">This works for one try, for 2 minutes. During that time, everyone on this network can see the name of this computer.</string>
-    <string name="waiting_for_phone">Press It matches on the phone too</string>
-    <string name="waiting_too_long">No phone connected in time.</string>
+    <string name="address_help">If the other device does not show this name, type this address there. If one of them is a Mac, also check there that Free Setu is allowed in System Settings, under Privacy &amp; Security, Local Network.</string>
+    <string name="choose_help">On the other device, press Pair a device and then Find a device. Choose this name there:</string>
+    <string name="address_limits">This works for one try, for 2 minutes. During that time, everyone on this network can see the name of this device.</string>
+    <string name="waiting_for_match">Press It matches on the other device too</string>
+    <string name="waiting_too_long">No device connected in time.</string>
     <string name="try_again">Try again</string>
 
-    <string name="enter_help">On the laptop, press Pair a phone, and then Can’t scan?</string>
-    <string name="searching">Looking for laptops…</string>
-    <string name="allow_search">Find laptops on this Wi-Fi</string>
+    <string name="enter_help">On the other device, press Pair a device, then Show a code, and then The other device can’t scan.</string>
+    <string name="searching">Looking for devices…</string>
+    <string name="allow_search">Find devices on this Wi-Fi</string>
     <string name="type_address">Type an address instead</string>
-    <string name="address_label">Laptop address</string>
+    <string name="address_label">Address of the other device</string>
     <string name="address_invalid">Type an address like 192.168.1.5</string>
     <string name="connect">Connect</string>
     <string name="connecting">Connecting…</string>
-    <string name="waiting_for_laptop_answer">Press It matches on the laptop too</string>
-    <string name="enter_unreachable">No answer. Check that the laptop still waits for a phone, and that both devices are on the same Wi-Fi. If you typed the address, check it too.</string>
+    <string name="enter_unreachable">No answer. Check that the other device still shows its name, and that both devices are on the same Wi-Fi. If you typed the address, check it too.</string>
 </resources>

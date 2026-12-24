@@ -1,7 +1,7 @@
 package com.manishsubah.freesetu.core.network.tls
 
-import com.manishsubah.freesetu.core.domain.FileOffer
 import com.manishsubah.freesetu.core.domain.FileSink
+import com.manishsubah.freesetu.core.domain.IncomingOffer
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.PeerAddress
@@ -18,31 +18,46 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
+/** Starts when [access] says that this app may use the local network. */
 class TlsPeerListener(
     private val ioDispatcher: CoroutineDispatcher,
     private val sink: FileSink,
     private val announcer: ServiceAnnouncer,
     private val port: Int = PeerAddress.DEFAULT_PORT,
+    private val access: Flow<Boolean> = flowOf(true),
     private val watchAddresses: () -> Flow<List<String>> = ::watchLocalAddresses,
     loadIdentity: () -> DeviceIdentity,
 ) : PeerListener {
 
     private val identity by lazy(loadIdentity)
 
+    /** Where other devices can reach this one now, or null while it does not listen. */
+    @Volatile var openPort: Int? = null
+        private set
+
     override fun listen(
         trustedKeys: StateFlow<Set<KeyFingerprint>>,
-        shouldAccept: suspend (List<FileOffer>) -> Boolean,
+        shouldAccept: suspend (IncomingOffer) -> Boolean,
     ): Flow<ListenerEvent> = channelFlow {
+        access.onEach { isAllowed -> if (!isAllowed) send(ListenerEvent.NotAllowed) }.first { it }
         val receiver = FileReceiver(sink, trustedKeys, shouldAccept, onEvent = { send(it) })
         openServer(isTrusted = { it in trustedKeys.value }).use { server ->
-            send(ListenerEvent.Ready(server.port))
-            launch { followNetwork(server.port) }
-            server.serve { connection ->
-                connection.greetAsServer()
-                receiver.receiveFrom(connection)
+            openPort = server.port
+            try {
+                send(ListenerEvent.Ready(server.port))
+                launch { followNetwork(server.port) }
+                server.serve { connection ->
+                    connection.greetAsServer()
+                    receiver.receiveFrom(connection)
+                }
+            } finally {
+                openPort = null
             }
         }
     }.flowOn(ioDispatcher)

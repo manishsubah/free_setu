@@ -1,11 +1,14 @@
 package com.manishsubah.freesetu.di
 
-import com.manishsubah.freesetu.DeviceRole
+import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.feature.devices.DevicesViewModel
+import com.manishsubah.freesetu.feature.pairing.match.ChooseDeviceViewModel
 import com.manishsubah.freesetu.feature.pairing.match.ShowAddressViewModel
 import com.manishsubah.freesetu.feature.pairing.show.ShowCodeViewModel
 import com.manishsubah.freesetu.feature.settings.SettingsViewModel
+import com.manishsubah.freesetu.feature.transfer.FilePicker
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveViewModel
+import com.manishsubah.freesetu.feature.transfer.send.SendViewModel
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -32,10 +35,13 @@ class DependenciesTest {
     @Test
     fun everythingTheScreensNeedCanBeCreated() {
         val koin = koinApplication { modules(platformModules()) }.koin
-        assertEquals(DeviceRole.Receives, koin.get<DeviceRole>())
+        assertEquals(DeviceKind.Laptop, koin.get<DeviceKind>())
+        koin.get<SendViewModel>()
+        koin.get<FilePicker>()
         koin.get<ReceiveViewModel>()
         koin.get<ShowCodeViewModel> { parametersOf(48620) }
         koin.get<ShowAddressViewModel> { parametersOf(48620) }
+        koin.get<ChooseDeviceViewModel>()
         koin.get<DevicesViewModel>()
         koin.get<SettingsViewModel>()
     }

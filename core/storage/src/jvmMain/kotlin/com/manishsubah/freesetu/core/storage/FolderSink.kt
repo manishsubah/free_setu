@@ -13,7 +13,8 @@ import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
 
-private const val MAX_FILES_WITH_SAME_NAME = 1000
+private const val COUNTED_NAMES = 100
+private const val RANDOM_NAMES = 10
 
 /** Saves received files in [folder], and creates the folder when it is first needed. */
 class FolderSink(folder: Path) : FileSink {
@@ -61,15 +62,20 @@ class FolderSink(folder: Path) : FileSink {
 
         /** Creates an empty file under a free name first, so two transfers can never pick the same one. */
         private fun reserve(): Pair<SafeFileName, Path> {
-            for (number in 1..MAX_FILES_WITH_SAME_NAME) {
-                val candidate = if (number == 1) name else name.numbered(number)
+            for (candidate in possibleNames()) {
                 try {
                     return candidate to Files.createFile(pathInFolder(candidate))
                 } catch (_: FileAlreadyExistsException) {
-                    // Try the next number.
+                    // Try the next name.
                 }
             }
             throw IOException("Too many files have the same name")
+        }
+
+        private fun possibleNames(): Sequence<SafeFileName> = sequence {
+            yield(name)
+            for (number in 2..COUNTED_NAMES) yield(name.numbered(number))
+            repeat(RANDOM_NAMES) { yield(name.withRandomNumber()) }
         }
     }
 

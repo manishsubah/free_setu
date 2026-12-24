@@ -2,33 +2,48 @@ package com.manishsubah.freesetu.di
 
 import android.content.Context
 import com.manishsubah.freesetu.AndroidFilePicker
-import com.manishsubah.freesetu.DeviceRole
 import com.manishsubah.freesetu.GoogleCodeScanner
+import com.manishsubah.freesetu.core.domain.APP_NAME
 import com.manishsubah.freesetu.core.domain.DeviceDiscovery
+import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.core.domain.FileSender
+import com.manishsubah.freesetu.core.domain.FileSink
 import com.manishsubah.freesetu.core.domain.MatchingGuest
+import com.manishsubah.freesetu.core.domain.MatchingHost
 import com.manishsubah.freesetu.core.domain.OwnKey
 import com.manishsubah.freesetu.core.domain.PairingDiscovery
 import com.manishsubah.freesetu.core.domain.PairingGuest
+import com.manishsubah.freesetu.core.domain.PairingHost
+import com.manishsubah.freesetu.core.domain.PeerListener
+import com.manishsubah.freesetu.core.network.discovery.NsdAnnouncer
 import com.manishsubah.freesetu.core.network.discovery.NsdDeviceDiscovery
 import com.manishsubah.freesetu.core.network.discovery.NsdPairingDiscovery
 import com.manishsubah.freesetu.core.network.discovery.NsdSearch
+import com.manishsubah.freesetu.core.network.discovery.ServiceAnnouncer
+import com.manishsubah.freesetu.core.network.localNetworkAccess
 import com.manishsubah.freesetu.core.network.pairing.TlsMatchingGuest
+import com.manishsubah.freesetu.core.network.pairing.TlsMatchingHost
 import com.manishsubah.freesetu.core.network.pairing.TlsPairingGuest
+import com.manishsubah.freesetu.core.network.pairing.TlsPairingHost
 import com.manishsubah.freesetu.core.network.tls.TlsPeerConnector
+import com.manishsubah.freesetu.core.network.tls.TlsPeerListener
 import com.manishsubah.freesetu.core.network.tls.androidKeystoreIdentity
 import com.manishsubah.freesetu.core.network.transfer.TlsFileSender
+import com.manishsubah.freesetu.core.storage.MediaStoreSink
 import com.manishsubah.freesetu.core.storage.savedPairedDevices
 import com.manishsubah.freesetu.feature.devices.devicesModule
-import com.manishsubah.freesetu.feature.pairing.pairingGuestModule
+import com.manishsubah.freesetu.feature.pairing.pairingModule
 import com.manishsubah.freesetu.feature.pairing.scan.CodeScanner
+import com.manishsubah.freesetu.feature.pairing.scanModule
 import com.manishsubah.freesetu.feature.settings.settingsModule
 import com.manishsubah.freesetu.feature.transfer.FilePicker
+import com.manishsubah.freesetu.feature.transfer.receiveModule
 import com.manishsubah.freesetu.feature.transfer.sendModule
 import com.manishsubah.freesetu.ownDevice
 import kotlinx.coroutines.Dispatchers
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
+import org.koin.dsl.bind
 import org.koin.dsl.module
 
 /** Call this one on Android: the database needs a [context] to find the app's private folder. */
@@ -38,20 +53,39 @@ fun startDependencies(context: Context) {
 
 internal actual fun platformModules(): List<Module> = listOf(
     sendModule,
-    pairingGuestModule,
+    receiveModule,
+    pairingModule,
+    scanModule,
     devicesModule,
     settingsModule,
     module {
-        single { DeviceRole.Sends }
-        single { TlsPeerConnector(Dispatchers.IO) { androidKeystoreIdentity() } }
+        single { DeviceKind.Phone }
+        // One for sending and receiving. Two at the same time would each create a new key on the first start.
+        single { androidKeystoreIdentity() }
+        single { TlsPeerConnector(Dispatchers.IO) { get() } }
         single<FileSender> { TlsFileSender(connector = get(), ioDispatcher = Dispatchers.IO) }
-        single { NsdSearch(Dispatchers.IO) { get() } }
+        single { NsdSearch(Dispatchers.IO, localNetworkAccess { get() }) { get() } }
         single<DeviceDiscovery> { NsdDeviceDiscovery(get()) }
         single<PairingDiscovery> { NsdPairingDiscovery(get()) }
+        single<FileSink> { MediaStoreSink(folderName = APP_NAME) { get() } }
+        single<ServiceAnnouncer> { NsdAnnouncer { get() } }
+        single {
+            TlsPeerListener(Dispatchers.IO, sink = get(), announcer = get(), access = localNetworkAccess { get() }) { get() }
+        } bind PeerListener::class
         single<FilePicker> { AndroidFilePicker }
-        single<PairingGuest> { TlsPairingGuest(connector = get(), pairedDevices = get()) { ownDevice(get()) } }
+        single<PairingGuest> {
+            TlsPairingGuest(connector = get(), pairedDevices = get(), receivingPort = get<TlsPeerListener>()::openPort) {
+                ownDevice(get())
+            }
+        }
         single<MatchingGuest> {
-            TlsMatchingGuest(Dispatchers.IO, connector = get(), pairedDevices = get()) { ownDevice(get()) }
+            TlsMatchingGuest(
+                Dispatchers.IO, connector = get(), pairedDevices = get(), receivingPort = get<TlsPeerListener>()::openPort,
+            ) { ownDevice(get()) }
+        }
+        single<PairingHost> { TlsPairingHost(Dispatchers.IO, pairedDevices = get(), { ownDevice(get()) }) { get() } }
+        single<MatchingHost> {
+            TlsMatchingHost(Dispatchers.IO, pairedDevices = get(), announcer = get(), { ownDevice(get()) }) { get() }
         }
         single<CodeScanner> { GoogleCodeScanner { get() } }
         single { OwnKey { get<TlsPeerConnector>().ownKey() } }

@@ -5,6 +5,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.Inet4Address
 import java.net.Socket
 import javax.net.ssl.SSLSocket
 import kotlin.time.Duration
@@ -17,6 +18,9 @@ class SecureConnection internal constructor(
 ) : Closeable {
     val input: InputStream get() = socket.inputStream
     val output: OutputStream get() = socket.outputStream
+
+    /** Where the other device is on this network, or null when it does not use IPv4. */
+    internal val peerHost: String? get() = (rawSocket.inetAddress as? Inet4Address)?.hostAddress
 
     /** Reading fails when the other device sends nothing for this long. */
     internal fun setIdleTimeout(timeout: Duration) {

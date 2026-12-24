@@ -14,8 +14,8 @@ import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.core.designsystem.component.SuccessMessage
 import com.manishsubah.freesetu.core.designsystem.permission.rememberLocalNetworkPermission
 import com.manishsubah.freesetu.feature.pairing.resources.Res
-import com.manishsubah.freesetu.feature.pairing.resources.done
 import com.manishsubah.freesetu.feature.pairing.resources.cannot_scan
+import com.manishsubah.freesetu.feature.pairing.resources.done
 import com.manishsubah.freesetu.feature.pairing.resources.paired
 import com.manishsubah.freesetu.feature.pairing.resources.permission_needed
 import com.manishsubah.freesetu.feature.pairing.resources.scan
@@ -29,13 +29,14 @@ import com.manishsubah.freesetu.feature.pairing.resources.scan_unavailable
 import com.manishsubah.freesetu.feature.pairing.resources.scan_unreachable
 import com.manishsubah.freesetu.feature.pairing.resources.scan_wrong_device
 import com.manishsubah.freesetu.feature.pairing.resources.scanning
-import com.manishsubah.freesetu.feature.pairing.resources.waiting_for_laptop
+import com.manishsubah.freesetu.feature.pairing.resources.waiting_for_pair
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun ScanCodeScreen(
     onBack: () -> Unit,
+    onDone: () -> Unit,
     onCannotScan: () -> Unit,
     viewModel: ScanCodeViewModel = koinViewModel(),
 ) {
@@ -45,7 +46,7 @@ fun ScanCodeScreen(
         if (isGranted) viewModel.onScan() else viewModel.onPermissionDenied()
     }
     // Whatever the user answers, the next screen still offers to type an address.
-    val chooseLaptop = rememberLocalNetworkPermission { onCannotScan() }
+    val chooseDevice = rememberLocalNetworkPermission { onCannotScan() }
 
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.scan_title), onBack = onBack)
@@ -53,18 +54,18 @@ fun ScanCodeScreen(
             ScanCodeUiState.Ready -> {
                 Text(stringResource(Res.string.scan_help), textAlign = TextAlign.Center)
                 PrimaryButton(stringResource(Res.string.scan), scan)
-                SecondaryButton(stringResource(Res.string.cannot_scan), chooseLaptop)
+                SecondaryButton(stringResource(Res.string.cannot_scan), chooseDevice)
             }
             ScanCodeUiState.Scanning -> LoadingMessage(stringResource(Res.string.scanning))
-            ScanCodeUiState.Pairing -> LoadingMessage(stringResource(Res.string.waiting_for_laptop))
+            ScanCodeUiState.Pairing -> LoadingMessage(stringResource(Res.string.waiting_for_pair))
             is ScanCodeUiState.Paired -> {
                 SuccessMessage(stringResource(Res.string.paired, current.deviceName))
-                PrimaryButton(stringResource(Res.string.done), onBack)
+                PrimaryButton(stringResource(Res.string.done), onDone)
             }
             is ScanCodeUiState.Problem -> {
                 ErrorMessage(problemText(current))
                 PrimaryButton(stringResource(Res.string.scan), scan)
-                SecondaryButton(stringResource(Res.string.cannot_scan), chooseLaptop)
+                SecondaryButton(stringResource(Res.string.cannot_scan), chooseDevice)
             }
         }
     }

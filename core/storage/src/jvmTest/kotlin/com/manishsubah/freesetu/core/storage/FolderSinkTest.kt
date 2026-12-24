@@ -16,43 +16,45 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
-class FolderSinkTest {
+class FolderSinkTest : FileSinkContract() {
 
     private val root: Path = Files.createTempDirectory("freesetu-test")
     private val folder = root.resolve("Downloads/Free Setu")
-    private val sink = FolderSink(folder)
+    override val sink = FolderSink(folder)
+
+    override fun savedFiles() = visibleFiles().associate { it.name to it.readText() }
 
     @OptIn(ExperimentalPathApi::class)
     @AfterTest
     fun tearDown() = root.deleteRecursively()
 
     @Test
-    fun aFileAppearsOnlyWhenItIsComplete() {
-        assertTrue(sink.hasSpaceFor(5))
+    fun createsTheFolderOnlyWhenItIsNeeded() {
+        sink.hasSpaceFor(5)
         assertFalse(folder.exists())
-        sink.create(SafeFileName.from("note.txt")).use { file ->
-            file.write("hello-ignored".encodeToByteArray(), count = 5)
-            assertFalse(folder.resolve("note.txt").exists())
-            assertEquals("note.txt", file.finish().value)
-        }
-        assertEquals(listOf("note.txt"), savedNames())
-        assertEquals("hello", folder.resolve("note.txt").readText())
     }
 
     @Test
-    fun anUnfinishedFileLeavesNothing() {
+    fun anUnfinishedFileLeavesNoHiddenFile() {
         sink.create(SafeFileName.from("note.txt")).use { it.write(ByteArray(10), 10) }
-        assertEquals(emptyList(), savedNames())
+        assertEquals(emptyList(), folder.listDirectoryEntries())
     }
 
     @Test
-    fun neverReplacesAnotherFile() {
-        repeat(3) { save("note.txt", "text $it") }
-        assertEquals(listOf("note (2).txt", "note (3).txt", "note.txt"), savedNames())
-        assertEquals("text 0", folder.resolve("note.txt").readText())
-        assertEquals("text 2", folder.resolve("note (3).txt").readText())
+    fun numbersFilesWithTheSameName() {
+        assertEquals(listOf("note.txt", "note (2).txt", "note (3).txt"), List(3) { save("note.txt", "text") })
+    }
+
+    /** Some apps give every picture the same name. */
+    @Test
+    fun savesAFileWhoseNameIsUsedVeryOften() {
+        save("image.png", "first")
+        for (number in 2..1000) folder.resolve("image ($number).png").writeText("old")
+        val name = save("image.png", "new")
+        assertEquals("new", folder.resolve(name).readText())
+        assertEquals(1001, savedFiles().size)
+        assertEquals(1, savedFiles().values.count { it == "new" })
     }
 
     @Test
@@ -73,16 +75,6 @@ class FolderSinkTest {
         assertEquals("text", folder.resolve("note (2).txt").readText())
     }
 
-    @Test
-    fun knowsWhenAFileCannotFit() {
-        assertFalse(sink.hasSpaceFor(Long.MAX_VALUE))
-    }
-
-    private fun save(name: String, text: String) = sink.create(SafeFileName.from(name)).use {
-        val bytes = text.encodeToByteArray()
-        it.write(bytes, bytes.size)
-        it.finish()
-    }
-
-    private fun savedNames() = folder.listDirectoryEntries().map { it.name }.sorted()
+    private fun visibleFiles() =
+        if (folder.exists()) folder.listDirectoryEntries().filterNot { it.name.startsWith(".") } else emptyList()
 }

@@ -16,12 +16,15 @@ sealed interface Route
 data object DevicesRoute : Route
 
 @Serializable
+data object PairRoute : Route
+
+@Serializable
 data object ScanCodeRoute : Route
 
 @Serializable
-data object ChooseLaptopRoute : Route
+data object ChooseDeviceRoute : Route
 
-/** [receivingPort] is where this laptop receives files. */
+/** [receivingPort] is where this device receives files. */
 @Serializable
 data class ShowCodeRoute(val receivingPort: Int) : Route
 

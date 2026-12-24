@@ -25,7 +25,7 @@ interface PairedDevices {
 /**
  * [key] says who the device is. [name] is only shown to the user, because any device can use any name.
  *
- * [address] is where it was last reached, or null when it always connects to us.
+ * [address] is where it was while pairing, or null when that is not known. Searching may find a newer one.
  */
 data class PairedDevice(
     val key: KeyFingerprint,

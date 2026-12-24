@@ -2,16 +2,20 @@ package com.manishsubah.freesetu.feature.pairing.show
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manishsubah.freesetu.core.designsystem.component.ChoiceButtons
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
@@ -32,7 +36,7 @@ import com.manishsubah.freesetu.feature.pairing.resources.ask_title
 import com.manishsubah.freesetu.feature.pairing.resources.ask_yes
 import com.manishsubah.freesetu.feature.pairing.resources.done
 import com.manishsubah.freesetu.feature.pairing.resources.new_code
-import com.manishsubah.freesetu.feature.pairing.resources.cannot_scan
+import com.manishsubah.freesetu.feature.pairing.resources.other_cannot_scan
 import com.manishsubah.freesetu.feature.pairing.resources.paired
 import com.manishsubah.freesetu.feature.pairing.resources.preparing_code
 import com.manishsubah.freesetu.feature.pairing.resources.qr_code
@@ -49,16 +53,20 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-private val CodeSize = 280.dp
+private val MaxCodeSize = 336.dp
+
+/** The whole code must fit on a phone that is turned sideways. */
+private const val MAX_PART_OF_HEIGHT = 0.5f
 
 /** Scanners need an empty border around the code to find it. */
 private val QuietZone = 28.dp
 
-/** [receivingPort] is where this device receives files. The phone saves it for later. */
+/** [receivingPort] is where this device receives files. The other one saves it for later. */
 @Composable
 fun ShowCodeScreen(
     receivingPort: Int,
     onBack: () -> Unit,
+    onDone: () -> Unit,
     onShowAddress: () -> Unit,
     viewModel: ShowCodeViewModel = koinViewModel { parametersOf(receivingPort) },
 ) {
@@ -71,13 +79,13 @@ fun ShowCodeScreen(
                 Text(stringResource(Res.string.show_help), textAlign = TextAlign.Center)
                 QrCode(current.invitation)
                 Text(stringResource(Res.string.show_limits), textAlign = TextAlign.Center)
-                SecondaryButton(stringResource(Res.string.cannot_scan), onShowAddress)
+                SecondaryButton(stringResource(Res.string.other_cannot_scan), onShowAddress)
             }
             is ShowCodeUiState.Asking -> PairingQuestion(current.request, viewModel::onAnswer)
             ShowCodeUiState.Saving -> LoadingMessage(stringResource(Res.string.saving))
             is ShowCodeUiState.Paired -> {
                 SuccessMessage(stringResource(Res.string.paired, current.deviceName))
-                PrimaryButton(stringResource(Res.string.done), onBack)
+                PrimaryButton(stringResource(Res.string.done), onDone)
             }
             is ShowCodeUiState.Problem -> {
                 ErrorMessage(problemText(current))
@@ -93,9 +101,12 @@ private fun QrCode(invitation: PairingInvitation) = Image(
     painter = rememberQrCodePainter(invitation.toQrText()),
     contentDescription = stringResource(Res.string.qr_code),
     modifier = Modifier
+        // A phone that turns its screen off also stops answering.
+        .keepScreenOn()
+        .widthIn(max = min(MaxCodeSize, LocalWindowInfo.current.containerDpSize.height * MAX_PART_OF_HEIGHT))
+        .aspectRatio(1f)
         .background(Color.White, RoundedCornerShape(16.dp))
-        .padding(QuietZone)
-        .size(CodeSize),
+        .padding(QuietZone),
 )
 
 @Composable

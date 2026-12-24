@@ -2,6 +2,7 @@ package com.manishsubah.freesetu.feature.transfer.receive
 
 import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.core.domain.FileOffer
+import com.manishsubah.freesetu.core.domain.IncomingOffer
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.PairedDevice
@@ -17,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
@@ -110,30 +112,51 @@ class ReceiveViewModelTest {
 
     @Test
     fun acceptsFilesOnlyWhenTheUserSaysSo() = runTest(UnconfinedTestDispatcher()) {
-        val viewModel = listeningViewModel()
+        val viewModel = listeningViewModel(setOf(phoneKey))
         for (isAccepted in listOf(true, false)) {
             val offer = offer("a.txt")
             val answer = async { listener.shouldAccept(offer) }
-            assertEquals(offer, viewModel.listening().offer)
+            val question = assertNotNull(viewModel.listening().question)
+            assertEquals(ReceiveQuestion("Phone", offer.files), question)
             assertFalse(answer.isCompleted)
-            if (isAccepted) viewModel.onAcceptFiles(offer) else viewModel.onDeclineFiles(offer)
+            if (isAccepted) viewModel.onAccept(question) else viewModel.onDecline(question)
             assertEquals(isAccepted, answer.await())
-            assertNull(viewModel.listening().offer)
+            assertNull(viewModel.listening().question)
         }
     }
 
     @Test
     fun anAnswerIsNeverUsedForAnotherOffer() = runTest(UnconfinedTestDispatcher()) {
-        val viewModel = listeningViewModel()
-        val first = offer("same.txt")
-        val firstAnswer = async { listener.shouldAccept(first) }
+        val viewModel = listeningViewModel(setOf(phoneKey))
+        val firstAnswer = async { listener.shouldAccept(offer("same.txt")) }
+        val first = assertNotNull(viewModel.listening().question)
         firstAnswer.cancelAndJoin()
-        assertNull(viewModel.listening().offer)
+        assertNull(viewModel.listening().question)
 
         val secondAnswer = async { listener.shouldAccept(offer("same.txt")) }
-        viewModel.onAcceptFiles(first)
+        viewModel.onAccept(first)
         assertFalse(secondAnswer.isCompleted)
         secondAnswer.cancel()
+    }
+
+    /** The user can remove a device in the moment in which it sends. Then nobody knows its name. */
+    @Test
+    fun aDeviceWithoutANameIsDeclinedWithoutAsking() = runTest(UnconfinedTestDispatcher()) {
+        val viewModel = listeningViewModel(setOf(phoneKey))
+        val answer = async { listener.shouldAccept(offer("a.txt").copy(sender = strangerKey)) }
+        assertNull(viewModel.listening().question)
+        assertTrue(answer.isCompleted)
+        assertFalse(answer.await())
+    }
+
+    @Test
+    fun startsWhenTheUserAllowsIt() {
+        val viewModel = ReceiveViewModel(listener, pairedDevices)
+        pairedDevices.send()
+        listener.send(ListenerEvent.NotAllowed)
+        assertEquals(ReceiveUiState.NotAllowed, viewModel.state.value)
+        listener.send(ListenerEvent.Ready(port = 48620))
+        assertEquals(ReceiveUiState.Listening(48620), viewModel.state.value)
     }
 
     @Test
@@ -152,7 +175,7 @@ class ReceiveViewModelTest {
         }
     }
 
-    private fun offer(name: String) = listOf(FileOffer(SafeFileName.from(name), size = 5))
+    private fun offer(name: String) = IncomingOffer(phoneKey, listOf(FileOffer(SafeFileName.from(name), size = 5)))
 
     private fun listeningViewModel(paired: Set<KeyFingerprint> = emptySet()) = ReceiveViewModel(listener, pairedDevices).also {
         pairedDevices.send(paired)
@@ -168,11 +191,11 @@ class ReceiveViewModelTest {
 
         fun isTrusted(key: KeyFingerprint) = key in trustedKeys.value
 
-        lateinit var shouldAccept: suspend (List<FileOffer>) -> Boolean
+        lateinit var shouldAccept: suspend (IncomingOffer) -> Boolean
 
         override fun listen(
             trustedKeys: StateFlow<Set<KeyFingerprint>>,
-            shouldAccept: suspend (List<FileOffer>) -> Boolean,
+            shouldAccept: suspend (IncomingOffer) -> Boolean,
         ): Flow<ListenerEvent> {
             this.trustedKeys = trustedKeys
             this.shouldAccept = shouldAccept

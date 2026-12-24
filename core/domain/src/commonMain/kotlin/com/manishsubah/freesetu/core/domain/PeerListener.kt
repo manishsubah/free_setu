@@ -16,13 +16,19 @@ interface PeerListener {
      */
     fun listen(
         trustedKeys: StateFlow<Set<KeyFingerprint>>,
-        shouldAccept: suspend (List<FileOffer>) -> Boolean,
+        shouldAccept: suspend (IncomingOffer) -> Boolean,
     ): Flow<ListenerEvent>
 }
+
+/** The [sender] is one of the trusted keys, and has proved it. */
+data class IncomingOffer(val sender: KeyFingerprint, val files: List<FileOffer>)
 
 data class FileOffer(val name: SafeFileName, val size: Long)
 
 sealed interface ListenerEvent {
+    /** The user must first allow this app to use the local network. [Ready] follows as soon as that happens. */
+    data object NotAllowed : ListenerEvent
+
     /** The [port] is open, even without a network. */
     data class Ready(val port: Int) : ListenerEvent
 

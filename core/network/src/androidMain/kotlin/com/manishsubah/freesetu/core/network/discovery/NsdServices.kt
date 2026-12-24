@@ -92,7 +92,7 @@ internal class NsdServices(private val nsd: NsdManager) {
         }
         nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
         awaitClose { ignoringUnknownListener { nsd.stopServiceDiscovery(listener) } }
-        // A lost "removed" message would show a laptop that is gone.
+        // A lost "removed" message would show a device that is gone.
     }.buffer(Channel.UNLIMITED)
 
     private fun details(service: NsdServiceInfo): Flow<FoundService> =

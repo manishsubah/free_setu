@@ -24,7 +24,7 @@ class TlsFileSender(
 
     override fun send(addresses: List<PeerAddress>, trustedPeer: KeyFingerprint, files: List<FileSource>): Flow<SendEvent> =
         channelFlow {
-            val transfer = OutgoingTransfer(files, onEvent = { send(it) })
+            val transfer = OutgoingTransfer.prepare(files, onEvent = { send(it) })
             val outcome = if (transfer.isEmpty) {
                 SendOutcome.Done(transfer.results(SendProblem.Unreadable))
             } else {

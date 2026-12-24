@@ -12,8 +12,8 @@ import com.manishsubah.freesetu.core.domain.PairingDiscovery
 import com.manishsubah.freesetu.core.domain.PairingOutcome
 import com.manishsubah.freesetu.core.domain.PairingRequest
 import com.manishsubah.freesetu.core.domain.PeerAddress
-import com.manishsubah.freesetu.core.domain.WaitingLaptop
-import com.manishsubah.freesetu.core.domain.WaitingLaptops
+import com.manishsubah.freesetu.core.domain.WaitingDevice
+import com.manishsubah.freesetu.core.domain.WaitingDevices
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -39,7 +39,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class ChooseLaptopViewModelTest {
+class ChooseDeviceViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val request = PairingRequest(
@@ -52,8 +52,8 @@ class ChooseLaptopViewModelTest {
 
     private val guest = FakeGuest()
     private val discovery = FakeDiscovery()
-    private val viewModel by lazy { ChooseLaptopViewModel(guest, discovery) }
-    private val office = WaitingLaptop(request.name, PeerAddress("192.168.1.5", 50000))
+    private val viewModel by lazy { ChooseDeviceViewModel(guest, discovery) }
+    private val office = WaitingDevice(request.name, PeerAddress("192.168.1.5", 50000))
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -63,17 +63,17 @@ class ChooseLaptopViewModelTest {
 
     @Test
     fun showsLaptopsWhileTheyWait() = viewModelTest {
-        assertEquals(WaitingLaptops.Found(emptyList()), viewModel.state.value.search)
-        discovery.found.value = WaitingLaptops.Found(listOf(office))
-        assertEquals(WaitingLaptops.Found(listOf(office)), viewModel.state.value.search)
-        discovery.found.value = WaitingLaptops.Found(emptyList())
-        assertEquals(WaitingLaptops.Found(emptyList()), viewModel.state.value.search)
+        assertEquals(WaitingDevices.Found(emptyList()), viewModel.state.value.search)
+        discovery.found.value = WaitingDevices.Found(listOf(office))
+        assertEquals(WaitingDevices.Found(listOf(office)), viewModel.state.value.search)
+        discovery.found.value = WaitingDevices.Found(emptyList())
+        assertEquals(WaitingDevices.Found(emptyList()), viewModel.state.value.search)
     }
 
     @Test
     fun showsThatTheSearchIsNotAllowedYet() = viewModelTest {
-        discovery.found.value = WaitingLaptops.NotAllowed
-        assertEquals(WaitingLaptops.NotAllowed, viewModel.state.value.search)
+        discovery.found.value = WaitingDevices.NotAllowed
+        assertEquals(WaitingDevices.NotAllowed, viewModel.state.value.search)
     }
 
     /** Searching keeps the Wi-Fi of the phone awake. */
@@ -92,11 +92,11 @@ class ChooseLaptopViewModelTest {
         viewModel.onChoose(office)
         assertEquals(listOf(office.address), guest.addresses)
         val answer = compare()
-        assertEquals(ChooseLaptopStep.Comparing(question), step())
+        assertEquals(ChooseDeviceStep.Comparing(question), step())
         viewModel.onAnswer(true)
         assertTrue(answer.await())
         guest.outcome.complete(PairingOutcome.Paired(laptop))
-        assertEquals(ChooseLaptopStep.Paired("Office Mac"), step())
+        assertEquals(ChooseDeviceStep.Paired("Office Mac"), step())
     }
 
     @Test
@@ -110,8 +110,8 @@ class ChooseLaptopViewModelTest {
     @Test
     fun theListDoesNotChangeTheStep() = viewModelTest {
         viewModel.onChoose(office)
-        discovery.found.value = WaitingLaptops.Found(emptyList())
-        assertEquals(ChooseLaptopStep.Connecting, step())
+        discovery.found.value = WaitingDevices.Found(emptyList())
+        assertEquals(ChooseDeviceStep.Connecting, step())
     }
 
     @Test
@@ -124,17 +124,17 @@ class ChooseLaptopViewModelTest {
     @Test
     fun pairsAfterTheUserComparesTheCodes() = viewModelTest {
         connect("192.168.1.5")
-        assertEquals(ChooseLaptopStep.Connecting, step())
+        assertEquals(ChooseDeviceStep.Connecting, step())
         assertEquals(listOf(PeerAddress("192.168.1.5", 48621)), guest.addresses)
 
         val answer = compare()
-        assertEquals(ChooseLaptopStep.Comparing(question), step())
+        assertEquals(ChooseDeviceStep.Comparing(question), step())
         viewModel.onAnswer(true)
         assertTrue(answer.await())
-        assertEquals(ChooseLaptopStep.WaitingForAnswer, step())
+        assertEquals(ChooseDeviceStep.WaitingForAnswer, step())
 
         guest.outcome.complete(PairingOutcome.Paired(laptop))
-        assertEquals(ChooseLaptopStep.Paired("Office Mac"), step())
+        assertEquals(ChooseDeviceStep.Paired("Office Mac"), step())
     }
 
     @Test
@@ -144,7 +144,7 @@ class ChooseLaptopViewModelTest {
         viewModel.onAnswer(false)
         assertFalse(answer.await())
         guest.outcome.complete(PairingOutcome.Declined)
-        assertEquals(ChooseLaptopStep.Declined, step())
+        assertEquals(ChooseDeviceStep.Declined, step())
     }
 
     /** The laptop said no first, so the question is already gone. */
@@ -154,17 +154,17 @@ class ChooseLaptopViewModelTest {
         compare().cancelAndJoin()
         guest.outcome.complete(PairingOutcome.Declined)
         viewModel.onAnswer(true)
-        assertEquals(ChooseLaptopStep.Declined, step())
+        assertEquals(ChooseDeviceStep.Declined, step())
     }
 
     @Test
     fun aWrongAddressConnectsToNobody() = viewModelTest {
         connect("laptop.example.com")
-        assertEquals(ChooseLaptopStep.InvalidAddress, step())
+        assertEquals(ChooseDeviceStep.InvalidAddress, step())
         assertEquals(emptyList(), guest.addresses)
 
         viewModel.onAddressChange("192.168.1.5")
-        assertEquals(ChooseLaptopUiState(typedAddress = "192.168.1.5"), viewModel.state.value)
+        assertEquals(ChooseDeviceUiState(typedAddress = "192.168.1.5"), viewModel.state.value)
     }
 
     @Test
@@ -177,20 +177,20 @@ class ChooseLaptopViewModelTest {
     @Test
     fun showsEachProblemAndKeepsTheAddress() = viewModelTest {
         mapOf(
-            PairingOutcome.Declined to ChooseLaptopStep.Declined,
-            PairingOutcome.Failed to ChooseLaptopStep.Failed,
-            PairingOutcome.CodeNotValid to ChooseLaptopStep.Failed,
-            PairingOutcome.NotConnected(ConnectOutcome.Unreachable) to ChooseLaptopStep.Unreachable,
-            PairingOutcome.NotConnected(ConnectOutcome.UntrustedPeer(request.key)) to ChooseLaptopStep.Failed,
-            PairingOutcome.NotConnected(ConnectOutcome.NotAcceptedByPeer) to ChooseLaptopStep.Failed,
-            PairingOutcome.NotConnected(ConnectOutcome.Failed) to ChooseLaptopStep.Failed,
+            PairingOutcome.Declined to ChooseDeviceStep.Declined,
+            PairingOutcome.Failed to ChooseDeviceStep.Failed,
+            PairingOutcome.CodeNotValid to ChooseDeviceStep.Failed,
+            PairingOutcome.NotConnected(ConnectOutcome.Unreachable) to ChooseDeviceStep.Unreachable,
+            PairingOutcome.NotConnected(ConnectOutcome.UntrustedPeer(request.key)) to ChooseDeviceStep.Failed,
+            PairingOutcome.NotConnected(ConnectOutcome.NotAcceptedByPeer) to ChooseDeviceStep.Failed,
+            PairingOutcome.NotConnected(ConnectOutcome.Failed) to ChooseDeviceStep.Failed,
         ).forEach { (outcome, problem) ->
             guest.outcome = CompletableDeferred(outcome)
             connect("192.168.1.5")
-            assertEquals(ChooseLaptopUiState(typedAddress = "192.168.1.5", step = problem), viewModel.state.value)
+            assertEquals(ChooseDeviceUiState(typedAddress = "192.168.1.5", step = problem), viewModel.state.value)
         }
         viewModel.onPermissionDenied()
-        assertEquals(ChooseLaptopStep.PermissionNeeded, step())
+        assertEquals(ChooseDeviceStep.PermissionNeeded, step())
     }
 
     /** Like the screen, this reads the state all the time. */
@@ -209,9 +209,9 @@ class ChooseLaptopViewModelTest {
     private fun CoroutineScope.compare() = async { guest.isSameCode(question) }
 
     private class FakeDiscovery : PairingDiscovery {
-        val found = MutableStateFlow<WaitingLaptops>(WaitingLaptops.Found(emptyList()))
+        val found = MutableStateFlow<WaitingDevices>(WaitingDevices.Found(emptyList()))
         val searches = found.subscriptionCount
-        override fun waitingLaptops() = found
+        override fun waitingDevices() = found
     }
 
     private class FakeGuest : MatchingGuest {

@@ -2,6 +2,7 @@ package com.manishsubah.freesetu.core.network.transfer
 
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.FileOffer
+import com.manishsubah.freesetu.core.domain.IncomingOffer
 import com.manishsubah.freesetu.core.domain.FileSink
 import com.manishsubah.freesetu.core.domain.FileSource
 import com.manishsubah.freesetu.core.domain.IncomingFile
@@ -71,7 +72,7 @@ class FileTransferTest {
     private val sink = MemorySink()
     private val trustedKeys = MutableStateFlow(setOf(tls.phone.fingerprint))
     private val events = Channel<ListenerEvent>(Channel.UNLIMITED)
-    private val offers = ConcurrentLinkedQueue<List<FileOffer>>()
+    private val offers = ConcurrentLinkedQueue<IncomingOffer>()
 
     // Normal use
 
@@ -83,7 +84,8 @@ class FileTransferTest {
             assertEquals(SendEvent.WaitingForAnswer(listOf("photo.jpg")), seen.first())
             assertEquals(SendEvent.Finished(sent("photo.jpg")), seen.last())
         }
-        assertEquals(listOf(FileOffer(SafeFileName.from("photo.jpg"), content.size.toLong())), offers.single())
+        val files = listOf(FileOffer(SafeFileName.from("photo.jpg"), content.size.toLong()))
+        assertEquals(IncomingOffer(tls.phone.fingerprint, files), offers.single())
         assertContentEquals(content, sink.saved.getValue("photo.jpg"))
         assertEquals(ListenerEvent.Finished(listOf(ReceivedFile("photo.jpg"))), lastEvent())
     }
@@ -250,7 +252,7 @@ class FileTransferTest {
             val seen = tls.sender().send(listOf(address), tls.laptop.fingerprint, files).toList()
             assertEquals(SendEvent.Finished(sent(*files.map { it.name }.toTypedArray())), seen.last())
         }
-        assertEquals(files.map { it.name }, offers.single().map { it.name.value })
+        assertEquals(files.map { it.name }, offers.single().files.map { it.name.value })
         files.forEach { assertContentEquals(it.content, sink.saved.getValue(it.name)) }
     }
 
@@ -313,6 +315,62 @@ class FileTransferTest {
         assertTrue(time < 10.seconds, "Took $time")
     }
 
+    /** Android needs about 50 milliseconds to open one file. */
+    @Test
+    fun manyFilesAreOpenedQuickly() = transferTest {
+        val files = List(500) { SlowToOpen("$it.txt") }
+        val start = TimeSource.Monotonic.markNow()
+        withReceiver { address ->
+            val event = tls.sender().send(listOf(address), tls.laptop.fingerprint, files).first()
+            assertEquals(SendEvent.WaitingForAnswer(files.map { it.name }), event)
+        }
+        val time = start.elapsedNow()
+        assertTrue(time < 5.seconds, "Took $time")
+        assertTrue(files.all { it.isClosed })
+    }
+
+    @Test
+    fun cancellingWhileFilesAreOpenedStopsSoon() = transferTest {
+        val files = List(500) { SlowToOpen("$it.txt") }
+        withReceiver { address ->
+            val sending = launch { send(address, files) }
+            delay(200.milliseconds)
+            withTimeout(1.seconds) { sending.cancelAndJoin() }
+        }
+        assertTrue(files.count { it.isClosed } < files.size)
+    }
+
+    @Test
+    fun bothDevicesCanSendAtTheSameTime() = transferTest {
+        fun files(seed: Int) =
+            List(500) { smallFile("$it.txt") } + MemoryFile("big", Random(seed).nextBytes(100 * CHUNK_SIZE + 1))
+        val fromPhone = files(seed = 1)
+        val fromLaptop = files(seed = 2)
+        val expected = sent(*fromPhone.map { it.name }.toTypedArray())
+        val laptopAsked = CompletableDeferred<Unit>()
+        val phoneAsked = CompletableDeferred<Unit>()
+        val phoneSink = MemorySink()
+        val phoneReceiver = FileReceiver(
+            sink = phoneSink,
+            trustedKeys = MutableStateFlow(setOf(tls.laptop.fingerprint)),
+            shouldAccept = { phoneAsked.complete(Unit); laptopAsked.await(); true },
+            onEvent = {},
+        )
+        withReceiver(shouldAccept = { laptopAsked.complete(Unit); phoneAsked.await(); true }) { laptop ->
+            val onConnection: suspend (SecureConnection) -> Unit = { it.greetAsServer(); phoneReceiver.receiveFrom(it) }
+            tls.withServer(onConnection, host = tls.phone, guest = tls.laptop) { phone ->
+                val toLaptop = async { send(laptop, fromPhone) }
+                val toPhone = tls.sender(from = tls.laptop).send(listOf(phone), tls.phone.fingerprint, fromLaptop).last()
+                assertEquals(SendEvent.Finished(expected), toPhone)
+                assertEquals(expected, toLaptop.await())
+            }
+        }
+        for ((files, saved) in listOf(fromPhone to sink.saved, fromLaptop to phoneSink.saved)) {
+            assertEquals(501, saved.size)
+            assertContentEquals(files.last().content, saved["big"])
+        }
+    }
+
     @Test
     fun cancellingWhileTheUserDecidesIsReported() = transferTest {
         val answer = CompletableDeferred<Boolean>()
@@ -344,7 +402,7 @@ class FileTransferTest {
     fun removingTheSenderTakesItsQuestionAway() = transferTest {
         val asked = CompletableDeferred<Unit>()
         val takenAway = CompletableDeferred<Unit>()
-        val shouldAccept: suspend (List<FileOffer>) -> Boolean = {
+        val shouldAccept: suspend (IncomingOffer) -> Boolean = {
             asked.complete(Unit)
             try {
                 awaitCancellation()
@@ -380,7 +438,7 @@ class FileTransferTest {
     @Test
     fun removingAnotherDeviceDoesNotStopATransfer() = transferTest {
         trustedKeys.value += tls.stranger.fingerprint
-        val shouldAccept: suspend (List<FileOffer>) -> Boolean = {
+        val shouldAccept: suspend (IncomingOffer) -> Boolean = {
             trustedKeys.value -= tls.stranger.fingerprint
             delay(100.milliseconds)
             true
@@ -471,7 +529,7 @@ class FileTransferTest {
                 it.input.read()
             }
         }
-        assertEquals(SafeFileName.from(dangerous), offers.single().single().name)
+        assertEquals(SafeFileName.from(dangerous), offers.single().files.single().name)
     }
 
     @Test
@@ -565,7 +623,7 @@ class FileTransferTest {
 
     private suspend fun withReceiver(
         decisionTimeout: Duration = 10.seconds,
-        shouldAccept: suspend (List<FileOffer>) -> Boolean = { true },
+        shouldAccept: suspend (IncomingOffer) -> Boolean = { true },
         test: suspend (PeerAddress) -> Unit,
     ) {
         val receiver = FileReceiver(sink, trustedKeys, { offers += it; shouldAccept(it) }, { events.send(it) }, decisionTimeout)
@@ -590,6 +648,20 @@ class FileTransferTest {
             override fun read(buffer: ByteArray): Int {
                 Thread.sleep(10)
                 return file.read(buffer)
+            }
+        }
+    }
+
+    private class SlowToOpen(val name: String) : FileSource {
+        @Volatile var isClosed = false
+
+        override fun open(): OpenFile {
+            Thread.sleep(20)
+            val file = MemoryFile(name, ByteArray(5))
+            return object : OpenFile by file {
+                override fun close() {
+                    isClosed = true
+                }
             }
         }
     }
