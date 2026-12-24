@@ -45,6 +45,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation(libs.play.services.codeScanner)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
@@ -54,10 +55,12 @@ kotlin {
             implementation(project(":core:network"))
             implementation(project(":core:storage"))
             implementation(project(":feature:devices"))
+            implementation(project(":feature:pairing"))
             implementation(project(":feature:settings"))
             implementation(project(":feature:transfer"))
             implementation(libs.kotlinx.serializationCore)
             implementation(libs.navigation.compose)
+            implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.koin.composeViewmodel)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

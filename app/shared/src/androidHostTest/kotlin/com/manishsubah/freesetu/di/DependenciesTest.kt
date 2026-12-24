@@ -2,9 +2,11 @@ package com.manishsubah.freesetu.di
 
 import com.manishsubah.freesetu.DeviceRole
 import com.manishsubah.freesetu.feature.devices.DevicesViewModel
+import com.manishsubah.freesetu.feature.pairing.scan.ScanCodeViewModel
 import com.manishsubah.freesetu.feature.settings.SettingsViewModel
 import com.manishsubah.freesetu.feature.transfer.FilePicker
 import com.manishsubah.freesetu.feature.transfer.connect.ConnectViewModel
+import com.manishsubah.freesetu.feature.transfer.send.SendViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -32,6 +34,8 @@ class DependenciesTest {
         val koin = koinApplication { modules(platformModules()) }.koin
         assertEquals(DeviceRole.Sends, koin.get<DeviceRole>())
         koin.get<ConnectViewModel>()
+        koin.get<SendViewModel>()
+        koin.get<ScanCodeViewModel>()
         koin.get<FilePicker>()
         koin.get<DevicesViewModel>()
         koin.get<SettingsViewModel>()

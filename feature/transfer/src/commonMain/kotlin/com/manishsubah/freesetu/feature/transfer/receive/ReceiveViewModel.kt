@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.manishsubah.freesetu.core.domain.FileOffer
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
+import com.manishsubah.freesetu.core.domain.PairedDevices
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.PeerListener
 import com.manishsubah.freesetu.core.domain.ReceivedFile
@@ -14,7 +15,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 
@@ -24,6 +30,7 @@ sealed interface ReceiveUiState {
 
     data class Listening(
         val ownKey: KeyFingerprint,
+        val port: Int,
         val addresses: List<PeerAddress>,
         val keyToCheck: KeyFingerprint? = null,
         val isPhoneConnected: Boolean = false,
@@ -37,19 +44,46 @@ sealed interface ReceiveStatus {
     data class Finished(val files: List<ReceivedFile>) : ReceiveStatus
 }
 
-class ReceiveViewModel(listener: PeerListener) : ViewModel() {
+class ReceiveViewModel(
+    private val listener: PeerListener,
+    private val pairedDevices: PairedDevices,
+) : ViewModel() {
 
+    /** Null until the list has been read. */
+    private val pairedKeys = MutableStateFlow<Set<KeyFingerprint>?>(null)
+
+    /** Allowed by hand, and forgotten when the app closes. */
     private val acceptedKeys = MutableStateFlow(emptySet<KeyFingerprint>())
     private val question = MutableStateFlow<Question?>(null)
     private val _state = MutableStateFlow<ReceiveUiState>(ReceiveUiState.Starting)
     val state: StateFlow<ReceiveUiState> = _state.asStateFlow()
 
     init {
-        listener.listen(isTrusted = { it in acceptedKeys.value }, shouldAccept = ::askUser)
+        watchPairedDevices()
+        listen()
+    }
+
+    private fun watchPairedDevices() {
+        pairedDevices.all()
+            .map { devices -> devices.map { it.key }.toSet() }
+            // Without the list nobody is trusted, but the user can still allow a phone by hand.
+            .catch { emit(emptySet()) }
+            .onEach { pairedKeys.value = it }
+            .launchIn(viewModelScope)
+    }
+
+    private fun listen() {
+        flow {
+            // Otherwise a paired phone that connects at once would be treated as a stranger.
+            pairedKeys.filterNotNull().first()
+            emitAll(listener.listen(::isTrusted, shouldAccept = ::askUser))
+        }
             .onEach(::onEvent)
             .catch { _state.value = ReceiveUiState.Failed }
             .launchIn(viewModelScope)
     }
+
+    private fun isTrusted(key: KeyFingerprint) = key in pairedKeys.value.orEmpty() || key in acceptedKeys.value
 
     fun onAllow(key: KeyFingerprint) {
         acceptedKeys.update { it + key }
@@ -81,7 +115,7 @@ class ReceiveViewModel(listener: PeerListener) : ViewModel() {
 
     private fun onEvent(event: ListenerEvent) {
         when (event) {
-            is ListenerEvent.Ready -> _state.value = ReceiveUiState.Listening(event.ownKey, event.addresses)
+            is ListenerEvent.Ready -> _state.value = ReceiveUiState.Listening(event.ownKey, event.port, event.addresses)
             // Keep the first question on screen. Otherwise a stranger could swap the key just before the user
             // presses Allow.
             is ListenerEvent.Refused -> updateListening { it.copy(keyToCheck = it.keyToCheck ?: event.key) }

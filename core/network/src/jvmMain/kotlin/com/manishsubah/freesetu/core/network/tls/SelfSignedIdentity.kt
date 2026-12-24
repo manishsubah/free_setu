@@ -16,7 +16,7 @@ private val CLOCK_DIFFERENCE = Duration.ofDays(1)
 private val VALIDITY = Duration.ofDays(365L * 30)
 private const val SERIAL_NUMBER_BITS = 128
 
-fun createSelfSignedIdentity(): DeviceIdentity {
+internal fun createSelfSignedIdentity(): DeviceIdentity {
     val random = SecureRandom()
     val keys = KeyPairGenerator.getInstance("EC").run {
         initialize(ECGenParameterSpec("secp256r1"), random)

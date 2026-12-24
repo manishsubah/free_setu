@@ -30,9 +30,6 @@ kotlin {
         }
     }
     sourceSets {
-        androidMain.dependencies {
-            implementation(libs.androidx.activity.compose)
-        }
         commonMain.dependencies {
             api(project(":core:domain"))
             implementation(project(":core:designsystem"))

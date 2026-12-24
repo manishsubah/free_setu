@@ -1,0 +1,30 @@
+package com.manishsubah.freesetu.core.domain
+
+import kotlinx.coroutines.flow.Flow
+
+/** The devices this one has paired with. Only these may connect without asking the user. */
+interface PairedDevices {
+    /** Emits the whole list, sorted by name, and again after every change. */
+    fun all(): Flow<List<PairedDevice>>
+
+    /**
+     * Replaces the saved device with the same key, so pairing again only updates its name and address.
+     *
+     * Returns false when it could not be saved.
+     */
+    suspend fun save(device: PairedDevice): Boolean
+}
+
+/**
+ * [key] says who the device is. [name] is only shown to the user, because any device can use any name.
+ *
+ * [address] is where it was last reached, or null when it always connects to us.
+ */
+data class PairedDevice(
+    val key: KeyFingerprint,
+    val name: String,
+    val kind: DeviceKind,
+    val address: PeerAddress? = null,
+)
+
+enum class DeviceKind { Phone, Laptop }

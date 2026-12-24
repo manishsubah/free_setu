@@ -3,15 +3,10 @@ package com.manishsubah.freesetu.feature.transfer.connect
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
-import com.manishsubah.freesetu.core.domain.FileSender
-import com.manishsubah.freesetu.core.domain.FileSource
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
-import com.manishsubah.freesetu.core.domain.MAX_FILES_PER_TRANSFER
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.PeerConnector
-import com.manishsubah.freesetu.core.domain.SendEvent
-import com.manishsubah.freesetu.core.domain.SendOutcome
-import com.manishsubah.freesetu.core.domain.TransferProgress
+import com.manishsubah.freesetu.feature.transfer.send.SendTarget
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,19 +32,11 @@ sealed interface ConnectStep {
     data object Unreachable : ConnectStep
     data object Failed : ConnectStep
 
-    /** Both devices accepted each other, so the user can choose files. */
-    data class ReadyToSend(val lastResult: SendOutcome? = null) : ConnectStep
-    data object TooManyFiles : ConnectStep
-    data object Cancelled : ConnectStep
-    data object OpeningFiles : ConnectStep
-    data class WaitingForAnswer(val fileNames: List<String>) : ConnectStep
-    data class Sending(val progress: TransferProgress) : ConnectStep
+    /** Both devices accepted each other, so files can be sent to [target]. */
+    data class Connected(val target: SendTarget) : ConnectStep
 }
 
-class ConnectViewModel(
-    private val connector: PeerConnector,
-    private val sender: FileSender,
-) : ViewModel() {
+class ConnectViewModel(private val connector: PeerConnector) : ViewModel() {
 
     private val _state = MutableStateFlow(ConnectUiState())
     val state: StateFlow<ConnectUiState> = _state.asStateFlow()
@@ -80,35 +67,12 @@ class ConnectViewModel(
             show(ConnectStep.Connecting)
             show(
                 when (val outcome = connector.connect(address, acceptedKey)) {
-                    is ConnectOutcome.Connected -> ConnectStep.ReadyToSend()
+                    is ConnectOutcome.Connected ->
+                        ConnectStep.Connected(SendTarget(address.toString(), address, outcome.peer))
                     is ConnectOutcome.Problem -> stepFor(outcome)
                 },
             )
         }
-    }
-
-    fun onFilesPicked(files: List<FileSource>) {
-        val address = PeerAddress.parse(_state.value.address) ?: return
-        val key = acceptedKey ?: return
-        if (files.size > MAX_FILES_PER_TRANSFER) return show(ConnectStep.TooManyFiles)
-        attempt?.cancel()
-        attempt = viewModelScope.launch {
-            show(ConnectStep.OpeningFiles)
-            sender.send(address, key, files).collect { event ->
-                show(
-                    when (event) {
-                        is SendEvent.WaitingForAnswer -> ConnectStep.WaitingForAnswer(event.fileNames)
-                        is SendEvent.Sending -> ConnectStep.Sending(event.progress)
-                        is SendEvent.Finished -> stepFor(event.outcome)
-                    },
-                )
-            }
-        }
-    }
-
-    fun onCancelSending() {
-        attempt?.cancel()
-        show(ConnectStep.Cancelled)
     }
 
     fun onKeyMatches(key: KeyFingerprint) {
@@ -119,13 +83,6 @@ class ConnectViewModel(
     fun onKeyDiffers() {
         acceptedKey = null
         show(ConnectStep.EnterAddress)
-    }
-
-    private fun stepFor(outcome: SendOutcome): ConnectStep = when (outcome) {
-        // Files that failed come first, so a long list cannot hide them.
-        is SendOutcome.Done -> ConnectStep.ReadyToSend(SendOutcome.Done(outcome.files.sortedBy { it.problem == null }))
-        is SendOutcome.Refused -> ConnectStep.ReadyToSend(outcome)
-        is SendOutcome.NotConnected -> stepFor(outcome.problem)
     }
 
     private fun stepFor(problem: ConnectOutcome.Problem): ConnectStep = when (problem) {

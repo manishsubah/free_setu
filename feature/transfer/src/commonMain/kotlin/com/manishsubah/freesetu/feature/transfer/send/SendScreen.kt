@@ -1,0 +1,92 @@
+package com.manishsubah.freesetu.feature.transfer.send
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
+import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
+import com.manishsubah.freesetu.core.designsystem.component.PrimaryButton
+import com.manishsubah.freesetu.core.designsystem.component.ScreenColumn
+import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
+import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
+import com.manishsubah.freesetu.core.designsystem.permission.rememberLocalNetworkPermission
+import com.manishsubah.freesetu.core.domain.MAX_FILES_PER_TRANSFER
+import com.manishsubah.freesetu.core.domain.SendOutcome
+import com.manishsubah.freesetu.feature.transfer.FilePicker
+import com.manishsubah.freesetu.feature.transfer.resources.Res
+import com.manishsubah.freesetu.feature.transfer.resources.cancel
+import com.manishsubah.freesetu.feature.transfer.resources.choose_files
+import com.manishsubah.freesetu.feature.transfer.resources.opening_files
+import com.manishsubah.freesetu.feature.transfer.resources.permission_needed
+import com.manishsubah.freesetu.feature.transfer.resources.send_cancelled
+import com.manishsubah.freesetu.feature.transfer.resources.send_title
+import com.manishsubah.freesetu.feature.transfer.resources.sending
+import com.manishsubah.freesetu.feature.transfer.resources.too_many_files
+import com.manishsubah.freesetu.feature.transfer.resources.try_again
+import com.manishsubah.freesetu.feature.transfer.resources.waiting_for_answer
+import com.manishsubah.freesetu.feature.transfer.resources.waiting_for_answer_files
+import com.manishsubah.freesetu.feature.transfer.ui.TransferProgressBar
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+
+@Composable
+fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, filePicker: FilePicker = koinInject()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val target = state.target
+    if (target == null) {
+        // Android can stop the app and later reopen it on this screen, without the chosen laptop.
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val openPicker = filePicker.rememberLauncher(viewModel::onFilesPicked)
+    val chooseFiles = rememberLocalNetworkPermission { isGranted ->
+        if (isGranted) openPicker() else viewModel.onPermissionDenied()
+    }
+
+    ScreenColumn {
+        ScreenTitle(stringResource(Res.string.send_title, target.name), onBack = onBack)
+        SendContent(state.step, chooseFiles, onTryAgain = viewModel::onTryAgain, onCancel = viewModel::onCancel)
+    }
+}
+
+@Composable
+private fun SendContent(step: SendStep, onChooseFiles: () -> Unit, onTryAgain: () -> Unit, onCancel: () -> Unit) {
+    when (step) {
+        is SendStep.Running -> {
+            RunningTransfer(step)
+            SecondaryButton(stringResource(Res.string.cancel), onCancel)
+            return
+        }
+        is SendStep.Ready -> SendResult(step.lastResult)
+        SendStep.PermissionNeeded -> ErrorMessage(stringResource(Res.string.permission_needed))
+        SendStep.TooManyFiles -> ErrorMessage(stringResource(Res.string.too_many_files, MAX_FILES_PER_TRANSFER))
+        SendStep.Cancelled -> ErrorMessage(stringResource(Res.string.send_cancelled))
+    }
+    if (step is SendStep.Ready && step.lastResult is SendOutcome.NotConnected) {
+        PrimaryButton(stringResource(Res.string.try_again), onTryAgain)
+        SecondaryButton(stringResource(Res.string.choose_files), onChooseFiles)
+    } else {
+        PrimaryButton(stringResource(Res.string.choose_files), onChooseFiles)
+    }
+}
+
+@Composable
+private fun RunningTransfer(step: SendStep.Running) {
+    when (step) {
+        SendStep.OpeningFiles -> LoadingMessage(stringResource(Res.string.opening_files))
+        is SendStep.WaitingForAnswer -> LoadingMessage(waitingText(step.fileNames))
+        is SendStep.Sending -> {
+            Text(stringResource(Res.string.sending, step.progress.fileName), textAlign = TextAlign.Center)
+            TransferProgressBar(step.progress)
+        }
+    }
+}
+
+@Composable
+private fun waitingText(fileNames: List<String>): String =
+    fileNames.singleOrNull()?.let { stringResource(Res.string.waiting_for_answer, it) }
+        ?: pluralStringResource(Res.plurals.waiting_for_answer_files, fileNames.size, fileNames.size)

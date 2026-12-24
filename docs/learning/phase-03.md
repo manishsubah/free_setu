@@ -2,9 +2,9 @@
 
 | Step | Status |
 |---|---|
-| 1. Messages: types, encoding and limits | Built, waiting for review |
-| 2. Rules: a state machine, connected to the network | Built, waiting for review |
-| 3. Screens: several files, total progress, a result per file | Built, waiting for review |
+| 1. Messages: types, encoding and limits | Done |
+| 2. Rules: a state machine, connected to the network | Done |
+| 3. Screens: several files, total progress, a result per file | Done |
 
 # Step 1: Messages
 
@@ -288,7 +288,7 @@ All paths are inside `feature/transfer/src/commonMain/.../`, unless another one 
 
 1. `connect/ConnectViewModel.kt`: **start with `ConnectStep`.** Each step is one thing the screen can show.
 2. `ui/FileList.kt`: the list that the question and both results share
-3. `connect/SendResult.kt` and `receive/ReceiveResult.kt`: the summary and the reason for each file
+3. `send/SendResult.kt` (in `connect/` until Phase 4) and `receive/ReceiveResult.kt`: the summary and the reason for each file
 4. `receive/ReceiveQuestions.kt`: one question for all files
 5. `app/shared/src/androidMain/.../AndroidFilePicker.kt`: Android's file chooser for several files
 6. `ConnectViewModelTest.kt` in `commonTest`: the last three tests are new or changed

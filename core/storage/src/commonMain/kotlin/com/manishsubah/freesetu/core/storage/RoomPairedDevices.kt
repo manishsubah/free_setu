@@ -1,0 +1,63 @@
+package com.manishsubah.freesetu.core.storage
+
+import androidx.room3.RoomDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.manishsubah.freesetu.core.domain.KeyFingerprint
+import com.manishsubah.freesetu.core.domain.PairedDevice
+import com.manishsubah.freesetu.core.domain.PairedDevices
+import com.manishsubah.freesetu.core.domain.PeerAddress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+/** Opens the database on first use, on [ioDispatcher], so creating this object never touches the disk. */
+internal class RoomPairedDevices(
+    private val ioDispatcher: CoroutineDispatcher,
+    databaseBuilder: () -> RoomDatabase.Builder<AppDatabase>,
+) : PairedDevices {
+
+    private val database = lazy {
+        // The same SQLite version on every device, instead of whatever the system has.
+        databaseBuilder().setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(ioDispatcher).build()
+    }
+
+    override fun all(): Flow<List<PairedDevice>> = flow {
+        emitAll(database.value.pairedDevices().all().map { rows -> rows.map(PairedDeviceRow::toDevice) })
+    }.flowOn(ioDispatcher)
+
+    override suspend fun save(device: PairedDevice): Boolean = withContext(ioDispatcher) {
+        try {
+            database.value.pairedDevices().save(device.toRow())
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** The app keeps the database open until it ends. Tests close it to act like a restart. */
+    internal fun close() {
+        if (database.isInitialized()) database.value.close()
+    }
+}
+
+private fun PairedDeviceRow.toDevice() = PairedDevice(
+    key = KeyFingerprint(key),
+    name = name,
+    kind = kind,
+    address = if (host != null && port != null) PeerAddress(host, port) else null,
+)
+
+private fun PairedDevice.toRow() = PairedDeviceRow(
+    key = key.hex,
+    name = name,
+    kind = kind,
+    host = address?.host,
+    port = address?.port,
+)

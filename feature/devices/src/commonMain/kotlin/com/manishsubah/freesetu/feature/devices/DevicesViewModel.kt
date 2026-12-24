@@ -2,8 +2,8 @@ package com.manishsubah.freesetu.feature.devices
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.manishsubah.freesetu.core.domain.DeviceDiscovery
-import com.manishsubah.freesetu.core.domain.NearbyDevice
+import com.manishsubah.freesetu.core.domain.PairedDevice
+import com.manishsubah.freesetu.core.domain.PairedDevices
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,30 +13,30 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 
 sealed interface DevicesUiState {
-    data object Searching : DevicesUiState
+    data object Loading : DevicesUiState
     data object Empty : DevicesUiState
     data object Failed : DevicesUiState
-    data class Found(val devices: List<NearbyDevice>) : DevicesUiState
+    data class Paired(val devices: List<PairedDevice>) : DevicesUiState
 }
 
-class DevicesViewModel(private val discovery: DeviceDiscovery) : ViewModel() {
+class DevicesViewModel(private val pairedDevices: PairedDevices) : ViewModel() {
 
-    private val _state = MutableStateFlow<DevicesUiState>(DevicesUiState.Searching)
+    private val _state = MutableStateFlow<DevicesUiState>(DevicesUiState.Loading)
     val state: StateFlow<DevicesUiState> = _state.asStateFlow()
 
-    private var search: Job? = null
+    private var watching: Job? = null
 
     init {
-        search()
+        watch()
     }
 
-    fun onRetry() = search()
+    fun onRetry() = watch()
 
-    private fun search() {
-        search?.cancel()
-        _state.value = DevicesUiState.Searching
-        search = discovery.nearbyDevices()
-            .onEach { _state.value = if (it.isEmpty()) DevicesUiState.Empty else DevicesUiState.Found(it) }
+    private fun watch() {
+        watching?.cancel()
+        _state.value = DevicesUiState.Loading
+        watching = pairedDevices.all()
+            .onEach { _state.value = if (it.isEmpty()) DevicesUiState.Empty else DevicesUiState.Paired(it) }
             .catch { _state.value = DevicesUiState.Failed }
             .launchIn(viewModelScope)
     }

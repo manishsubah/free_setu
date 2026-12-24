@@ -2,7 +2,7 @@
 
 Send files directly between Android phones and Windows or Mac laptops on the same Wi-Fi. No cloud, no account.
 
-Built with Kotlin Multiplatform and Compose Multiplatform. **Early development:** a phone can send files to a laptop when you type its address. Pairing and finding devices come later.
+Built with Kotlin Multiplatform and Compose Multiplatform. **Early development:** pair a phone with a laptop once by scanning a QR code, then tap the laptop to send files. Finding devices automatically, and sending from the laptop, come later.
 
 ## Run
 
@@ -17,7 +17,7 @@ Desktop:
 ## Test
 
 ```bash
-./gradlew :core:designsystem:jvmTest :core:domain:jvmTest :core:protocol:jvmTest :core:storage:jvmTest :core:network:jvmTest :feature:devices:jvmTest :feature:settings:jvmTest :feature:transfer:jvmTest :feature:transfer:testAndroidHostTest :app:shared:jvmTest :app:shared:testAndroidHostTest
+./gradlew :core:designsystem:jvmTest :core:domain:jvmTest :core:protocol:jvmTest :core:storage:jvmTest :core:network:jvmTest :feature:devices:jvmTest :feature:pairing:jvmTest :feature:settings:jvmTest :feature:transfer:jvmTest :feature:transfer:testAndroidHostTest :app:shared:jvmTest :app:shared:testAndroidHostTest
 ```
 
 With an Android emulator running:
@@ -32,12 +32,14 @@ With an Android emulator running:
 |---|---|
 | `app/androidApp`, `app/desktopApp`, `app/iosApp` | Small launcher for each platform |
 | `app/shared` | Navigation. Joins the modules and chooses the real classes for each platform |
-| `feature/devices` | Devices screen, with sample devices for now |
+| `feature/devices` | Devices screen: the paired devices |
+| `feature/pairing` | Show and scan the QR code |
 | `feature/settings` | Settings screen |
 | `feature/transfer` | Connect, send and receive screens |
-| `core/designsystem` | Theme and shared UI components |
+| `core/designsystem` | Theme, shared UI components and the network permission request |
 | `core/domain` | Models and interfaces, with no platform code |
 | `core/protocol` | Message format and limits, with no sockets |
 | `core/network` | Secure connections between devices |
+| `core/storage` | Files and the database of paired devices |
 
 See [docs/PLAN.md](docs/PLAN.md) for the roadmap.

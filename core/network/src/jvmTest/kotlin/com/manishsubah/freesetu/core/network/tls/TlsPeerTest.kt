@@ -37,7 +37,7 @@ class TlsPeerTest {
         }
         val port = assertIs<ListenerEvent.Ready>(events.receive()).let {
             assertEquals(laptop.fingerprint, it.ownKey)
-            portOf(it)
+            it.port
         }
         val address = PeerAddress("127.0.0.1", port)
         val connector = TlsPeerConnector(Dispatchers.IO) { phone }
@@ -63,7 +63,7 @@ class TlsPeerTest {
                 TlsPeerListener(Dispatchers.IO, NoSink, busy.localPort) { laptop }
                     .listen(isTrusted = { false }, shouldAccept = { false }).collect(events::send)
             }
-            assertNotEquals(busy.localPort, portOf(assertIs<ListenerEvent.Ready>(events.receive())))
+            assertNotEquals(busy.localPort, assertIs<ListenerEvent.Ready>(events.receive()).port)
             listening.cancelAndJoin()
         }
     }
@@ -72,9 +72,6 @@ class TlsPeerTest {
         override fun hasSpaceFor(size: Long) = false
         override fun create(name: SafeFileName) = error("Nothing may be saved")
     }
-
-    private fun portOf(ready: ListenerEvent.Ready) =
-        ready.addresses.firstOrNull()?.port ?: error("This test needs the computer to be on a network")
 
     private fun socketTest(block: suspend CoroutineScope.() -> Unit) = runBlocking {
         withContext(Dispatchers.IO) { withTimeout(20.seconds, block) }

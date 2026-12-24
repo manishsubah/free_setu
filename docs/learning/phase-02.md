@@ -4,7 +4,7 @@
 |---|---|
 | 1. The look: theme and shared components | Done |
 | 2. The structure: Koin and feature modules | Done |
-| 3. The screens: navigation, Devices and Settings | Built, waiting for review |
+| 3. The screens: navigation, Devices and Settings | Done |
 
 # Step 1: The look
 
@@ -61,7 +61,7 @@ While the permission question was open, the phone switched to dark mode. Then **
 
 **Why:** Android destroys and rebuilds the screen when the theme changes or the phone rotates. The code kept "what to do next" in `remember`, which is lost in that rebuild.
 
-**Fix:** pass the callback when the screen is built, not when the button is pressed. After a rebuild it is registered again, and Android delivers the answer to it. See `LocalNetworkPermission.android.kt`.
+**Fix:** pass the callback when the screen is built, not when the button is pressed. After a rebuild it is registered again, and Android delivers the answer to it. See `LocalNetworkPermission.android.kt`, now in `core/designsystem`.
 
 | Where state is kept | Recomposition | Rotation or theme change | App killed by the system |
 |---|---|---|---|
@@ -262,8 +262,8 @@ Break the app on purpose, then repair it.
 4. `feature/devices/.../DevicesViewModel.kt`, then `DevicesScreen.kt`
 5. `feature/settings/.../SettingsViewModel.kt`, then `SettingsScreen.kt`
 6. `feature/transfer/.../receive/ReceiveSection.kt` and `ReceiveQuestions.kt`: the old receive screen, now in two parts
-7. `app/shared/.../SampleDeviceDiscovery.kt`: the pretend search
-8. `core/domain/.../DeviceDiscovery.kt` and `OwnKey.kt`: the new interfaces
+7. `app/shared/.../SampleDeviceDiscovery.kt`: the pretend search (removed in Phase 4)
+8. `core/domain/.../DeviceDiscovery.kt` (also removed in Phase 4) and `OwnKey.kt`: the new interfaces
 
 ## New terms
 

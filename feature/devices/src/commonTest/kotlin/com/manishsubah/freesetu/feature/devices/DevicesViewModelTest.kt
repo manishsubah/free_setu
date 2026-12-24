@@ -1,8 +1,9 @@
 package com.manishsubah.freesetu.feature.devices
 
-import com.manishsubah.freesetu.core.domain.DeviceDiscovery
 import com.manishsubah.freesetu.core.domain.DeviceKind
-import com.manishsubah.freesetu.core.domain.NearbyDevice
+import com.manishsubah.freesetu.core.domain.KeyFingerprint
+import com.manishsubah.freesetu.core.domain.PairedDevice
+import com.manishsubah.freesetu.core.domain.PairedDevices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -19,8 +20,8 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalCoroutinesApi::class)
 class DevicesViewModelTest {
 
-    private val laptop = NearbyDevice("1", "Office Mac", DeviceKind.Laptop)
-    private val discovery = FakeDiscovery()
+    private val laptop = PairedDevice(KeyFingerprint("a".repeat(64)), "Office Mac", DeviceKind.Laptop)
+    private val pairedDevices = FakePairedDevices()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -29,36 +30,38 @@ class DevicesViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun showsDevicesAsTheyAppearAndDisappear() {
-        val viewModel = DevicesViewModel(discovery)
-        assertEquals(DevicesUiState.Searching, viewModel.state.value)
+    fun showsDevicesAsTheyAreAddedAndRemoved() {
+        val viewModel = DevicesViewModel(pairedDevices)
+        assertEquals(DevicesUiState.Loading, viewModel.state.value)
 
-        discovery.current.trySend(listOf(laptop))
-        assertEquals(DevicesUiState.Found(listOf(laptop)), viewModel.state.value)
+        pairedDevices.current.trySend(listOf(laptop))
+        assertEquals(DevicesUiState.Paired(listOf(laptop)), viewModel.state.value)
 
-        discovery.current.trySend(emptyList())
+        pairedDevices.current.trySend(emptyList())
         assertEquals(DevicesUiState.Empty, viewModel.state.value)
     }
 
     @Test
-    fun searchesAgainAfterAFailure() {
-        val viewModel = DevicesViewModel(discovery)
-        discovery.current.close(IllegalStateException("No network"))
+    fun readsTheListAgainAfterAFailure() {
+        val viewModel = DevicesViewModel(pairedDevices)
+        pairedDevices.current.close(IllegalStateException("Damaged"))
         assertEquals(DevicesUiState.Failed, viewModel.state.value)
 
         viewModel.onRetry()
-        assertEquals(DevicesUiState.Searching, viewModel.state.value)
+        assertEquals(DevicesUiState.Loading, viewModel.state.value)
 
-        discovery.current.trySend(listOf(laptop))
-        assertEquals(DevicesUiState.Found(listOf(laptop)), viewModel.state.value)
+        pairedDevices.current.trySend(listOf(laptop))
+        assertEquals(DevicesUiState.Paired(listOf(laptop)), viewModel.state.value)
     }
 
-    private class FakeDiscovery : DeviceDiscovery {
-        var current = Channel<List<NearbyDevice>>(Channel.UNLIMITED)
+    private class FakePairedDevices : PairedDevices {
+        var current = Channel<List<PairedDevice>>(Channel.UNLIMITED)
 
-        override fun nearbyDevices(): Flow<List<NearbyDevice>> {
+        override fun all(): Flow<List<PairedDevice>> {
             current = Channel(Channel.UNLIMITED)
             return current.receiveAsFlow()
         }
+
+        override suspend fun save(device: PairedDevice) = error("This screen only shows devices")
     }
 }

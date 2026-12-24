@@ -7,6 +7,6 @@ import com.manishsubah.freesetu.di.startDependencies
 class FreeSetuApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        startDependencies()
+        startDependencies(this)
     }
 }

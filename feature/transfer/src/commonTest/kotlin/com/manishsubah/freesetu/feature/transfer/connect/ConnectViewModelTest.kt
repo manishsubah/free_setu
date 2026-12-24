@@ -1,17 +1,10 @@
 package com.manishsubah.freesetu.feature.transfer.connect
 
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
-import com.manishsubah.freesetu.core.domain.FileSender
-import com.manishsubah.freesetu.core.domain.FileSource
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
-import com.manishsubah.freesetu.core.domain.MAX_FILES_PER_TRANSFER
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.PeerConnector
-import com.manishsubah.freesetu.core.domain.SendEvent
-import com.manishsubah.freesetu.core.domain.SendOutcome
-import com.manishsubah.freesetu.core.domain.SendProblem
-import com.manishsubah.freesetu.core.domain.SentFile
-import com.manishsubah.freesetu.core.domain.TransferProgress
+import com.manishsubah.freesetu.feature.transfer.send.SendTarget
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -19,10 +12,6 @@ import kotlin.test.assertEquals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -34,8 +23,7 @@ class ConnectViewModelTest {
     private val laptopKey = KeyFingerprint("b".repeat(64))
     private val otherKey = KeyFingerprint("c".repeat(64))
 
-    private val sender = FakeSender()
-    private val file = FileSource { error("The fake sender never opens the file") }
+    private val address = PeerAddress("10.0.2.2", 48620)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -46,14 +34,15 @@ class ConnectViewModelTest {
     @Test
     fun trustsNobodyUntilTheUserConfirmsTheKey() {
         val connector = FakeConnector(laptopKey)
-        val viewModel = ConnectViewModel(connector, sender)
+        val viewModel = ConnectViewModel(connector)
         viewModel.onAddressChange("10.0.2.2")
 
         viewModel.onConnect()
         assertEquals(ConnectStep.CheckKey(laptopKey), viewModel.state.value.step)
 
         viewModel.onKeyMatches(laptopKey)
-        assertEquals(ConnectStep.ReadyToSend(), viewModel.state.value.step)
+        val target = SendTarget("10.0.2.2:48620", address, laptopKey)
+        assertEquals(ConnectStep.Connected(target), viewModel.state.value.step)
         assertEquals(listOf(null, laptopKey), connector.trustedPeers)
         assertEquals(phoneKey, viewModel.state.value.ownKey)
     }
@@ -61,7 +50,7 @@ class ConnectViewModelTest {
     @Test
     fun aDifferentKeyIsNeverTrusted() {
         val connector = FakeConnector(laptopKey)
-        val viewModel = ConnectViewModel(connector, sender)
+        val viewModel = ConnectViewModel(connector)
         viewModel.onAddressChange("10.0.2.2")
         viewModel.onConnect()
         viewModel.onKeyDiffers()
@@ -72,7 +61,7 @@ class ConnectViewModelTest {
     @Test
     fun asksAgainWhenTheLaptopsKeyChanges() {
         val connector = FakeConnector(laptopKey)
-        val viewModel = ConnectViewModel(connector, sender)
+        val viewModel = ConnectViewModel(connector)
         viewModel.onAddressChange("10.0.2.2")
         viewModel.onConnect()
         viewModel.onKeyMatches(laptopKey)
@@ -85,7 +74,7 @@ class ConnectViewModelTest {
     @Test
     fun aNewAddressForgetsTheAcceptedKey() {
         val connector = FakeConnector(laptopKey)
-        val viewModel = ConnectViewModel(connector, sender)
+        val viewModel = ConnectViewModel(connector)
         viewModel.onAddressChange("10.0.2.2")
         viewModel.onConnect()
         viewModel.onKeyMatches(laptopKey)
@@ -97,7 +86,7 @@ class ConnectViewModelTest {
     @Test
     fun showsEachProblem() {
         val connector = FakeConnector(laptopKey)
-        val viewModel = ConnectViewModel(connector, sender)
+        val viewModel = ConnectViewModel(connector)
 
         viewModel.onAddressChange("not an address")
         viewModel.onConnect()
@@ -122,109 +111,13 @@ class ConnectViewModelTest {
     @Test
     fun changingTheAddressStopsTheAttempt() {
         val connector = FakeConnector(laptopKey, neverAnswers = true)
-        val viewModel = ConnectViewModel(connector, sender)
+        val viewModel = ConnectViewModel(connector)
         viewModel.onAddressChange("10.0.2.2")
         viewModel.onConnect()
         assertEquals(ConnectStep.Connecting, viewModel.state.value.step)
         viewModel.onAddressChange("10.0.2.3")
         assertEquals(ConnectStep.EnterAddress, viewModel.state.value.step)
         assertEquals(1, connector.stoppedAttempts)
-    }
-
-    @Test
-    fun sendsTheChosenFilesOnlyToTheAcceptedKey() {
-        val viewModel = connectedViewModel()
-        val files = List(3) { file }
-        viewModel.onFilesPicked(files)
-        assertEquals(ConnectStep.OpeningFiles, viewModel.state.value.step)
-        assertEquals(listOf(laptopKey), sender.sentTo)
-        assertEquals(files, sender.sentFiles)
-
-        sender.report(SendEvent.WaitingForAnswer(listOf("a.txt")))
-        assertEquals(ConnectStep.WaitingForAnswer(listOf("a.txt")), viewModel.state.value.step)
-
-        val progress = TransferProgress("a.txt", fileNumber = 1, fileCount = 1, doneBytes = 1, totalBytes = 2)
-        sender.report(SendEvent.Sending(progress))
-        assertEquals(ConnectStep.Sending(progress), viewModel.state.value.step)
-
-        val outcome = SendOutcome.Done(listOf(SentFile("a.txt")))
-        sender.report(SendEvent.Finished(outcome))
-        assertEquals(ConnectStep.ReadyToSend(outcome), viewModel.state.value.step)
-    }
-
-    @Test
-    fun sendsNothingBeforeTheKeyIsAccepted() {
-        val viewModel = ConnectViewModel(FakeConnector(laptopKey), sender)
-        viewModel.onAddressChange("10.0.2.2")
-        viewModel.onConnect()
-        viewModel.onFilesPicked(listOf(file))
-        assertEquals(emptyList(), sender.sentTo)
-    }
-
-    @Test
-    fun aChangedKeyDuringSendingIsAskedAbout() {
-        val viewModel = connectedViewModel()
-        viewModel.onFilesPicked(listOf(file))
-        val problem = ConnectOutcome.UntrustedPeer(otherKey)
-        sender.report(SendEvent.Finished(SendOutcome.NotConnected(problem)))
-        assertEquals(ConnectStep.CheckKey(otherKey), viewModel.state.value.step)
-    }
-
-    @Test
-    fun cancellingStopsTheSender() {
-        val viewModel = connectedViewModel()
-        viewModel.onFilesPicked(listOf(file))
-        viewModel.onCancelSending()
-        assertEquals(1, sender.stopped)
-        sender.report(SendEvent.WaitingForAnswer(listOf("late.txt")))
-        assertEquals(ConnectStep.Cancelled, viewModel.state.value.step)
-    }
-
-    @Test
-    fun tooManyFilesAreRefusedBeforeSending() {
-        val viewModel = connectedViewModel()
-        viewModel.onFilesPicked(List(MAX_FILES_PER_TRANSFER + 1) { file })
-        assertEquals(ConnectStep.TooManyFiles, viewModel.state.value.step)
-        assertEquals(emptyList(), sender.sentTo)
-
-        viewModel.onFilesPicked(List(MAX_FILES_PER_TRANSFER) { file })
-        assertEquals(ConnectStep.OpeningFiles, viewModel.state.value.step)
-    }
-
-    @Test
-    fun filesThatFailedAreListedFirst() {
-        val viewModel = connectedViewModel()
-        viewModel.onFilesPicked(List(4) { file })
-        val a = SentFile("a")
-        val b = SentFile("b", SendProblem.NotSaved)
-        val c = SentFile("c")
-        val d = SentFile(null, SendProblem.Unreadable)
-        sender.report(SendEvent.Finished(SendOutcome.Done(listOf(a, b, c, d))))
-        val expected = ConnectStep.ReadyToSend(SendOutcome.Done(listOf(b, d, a, c)))
-        assertEquals(expected, viewModel.state.value.step)
-    }
-
-    private fun connectedViewModel() = ConnectViewModel(FakeConnector(laptopKey), sender).apply {
-        onAddressChange("10.0.2.2")
-        onConnect()
-        onKeyMatches(laptopKey)
-    }
-
-    private class FakeSender : FileSender {
-        val sentTo = mutableListOf<KeyFingerprint>()
-        var sentFiles = emptyList<FileSource>()
-        var stopped = 0
-        private val events = Channel<SendEvent>(Channel.UNLIMITED)
-
-        fun report(event: SendEvent) {
-            events.trySend(event)
-        }
-
-        override fun send(address: PeerAddress, trustedPeer: KeyFingerprint, files: List<FileSource>): Flow<SendEvent> {
-            sentTo += trustedPeer
-            sentFiles = files
-            return events.receiveAsFlow().onCompletion { stopped++ }
-        }
     }
 
     private inner class FakeConnector(

@@ -3,8 +3,6 @@ package com.manishsubah.freesetu.feature.transfer.connect
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,55 +21,41 @@ import com.manishsubah.freesetu.core.designsystem.component.PanelTitle
 import com.manishsubah.freesetu.core.designsystem.component.PrimaryButton
 import com.manishsubah.freesetu.core.designsystem.component.ScreenColumn
 import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
-import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
+import com.manishsubah.freesetu.core.designsystem.component.SuccessMessage
+import com.manishsubah.freesetu.core.designsystem.permission.rememberLocalNetworkPermission
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
-import com.manishsubah.freesetu.core.domain.MAX_FILES_PER_TRANSFER
-import com.manishsubah.freesetu.feature.transfer.FilePicker
-import com.manishsubah.freesetu.feature.transfer.rememberLocalNetworkPermission
 import com.manishsubah.freesetu.feature.transfer.resources.Res
 import com.manishsubah.freesetu.feature.transfer.resources.address_invalid
 import com.manishsubah.freesetu.feature.transfer.resources.address_label
-import com.manishsubah.freesetu.feature.transfer.resources.arrow_back
-import com.manishsubah.freesetu.feature.transfer.resources.back
-import com.manishsubah.freesetu.feature.transfer.resources.cancel
 import com.manishsubah.freesetu.feature.transfer.resources.check_laptop_key
-import com.manishsubah.freesetu.feature.transfer.resources.choose_files
 import com.manishsubah.freesetu.feature.transfer.resources.connect
 import com.manishsubah.freesetu.feature.transfer.resources.connect_help
 import com.manishsubah.freesetu.feature.transfer.resources.connect_title
+import com.manishsubah.freesetu.feature.transfer.resources.connected
 import com.manishsubah.freesetu.feature.transfer.resources.connecting
 import com.manishsubah.freesetu.feature.transfer.resources.failed
 import com.manishsubah.freesetu.feature.transfer.resources.key_differs
 import com.manishsubah.freesetu.feature.transfer.resources.key_matches
 import com.manishsubah.freesetu.feature.transfer.resources.not_accepted
-import com.manishsubah.freesetu.feature.transfer.resources.opening_files
 import com.manishsubah.freesetu.feature.transfer.resources.own_key
 import com.manishsubah.freesetu.feature.transfer.resources.permission_needed
-import com.manishsubah.freesetu.feature.transfer.resources.send_cancelled
-import com.manishsubah.freesetu.feature.transfer.resources.sending
-import com.manishsubah.freesetu.feature.transfer.resources.too_many_files
+import com.manishsubah.freesetu.feature.transfer.resources.send_files
 import com.manishsubah.freesetu.feature.transfer.resources.try_again
 import com.manishsubah.freesetu.feature.transfer.resources.unreachable
-import com.manishsubah.freesetu.feature.transfer.resources.waiting_for_answer
-import com.manishsubah.freesetu.feature.transfer.resources.waiting_for_answer_files
-import com.manishsubah.freesetu.feature.transfer.ui.TransferProgressBar
+import com.manishsubah.freesetu.feature.transfer.send.SendTarget
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
 
 @Composable
 fun ConnectScreen(
     viewModel: ConnectViewModel,
     onBack: () -> Unit,
-    filePicker: FilePicker = koinInject(),
+    onSendFiles: (SendTarget) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val connect = rememberLocalNetworkPermission { isGranted ->
         if (isGranted) viewModel.onConnect() else viewModel.onPermissionDenied()
     }
-    val chooseFiles = filePicker.rememberLauncher(viewModel::onFilesPicked)
 
     ConnectContent(
         state = state,
@@ -80,8 +64,7 @@ fun ConnectScreen(
         onConnect = connect,
         onKeyMatches = viewModel::onKeyMatches,
         onKeyDiffers = viewModel::onKeyDiffers,
-        onChooseFiles = chooseFiles,
-        onCancelSending = viewModel::onCancelSending,
+        onSendFiles = onSendFiles,
     )
 }
 
@@ -93,20 +76,14 @@ private fun ConnectContent(
     onConnect: () -> Unit,
     onKeyMatches: (KeyFingerprint) -> Unit,
     onKeyDiffers: () -> Unit,
-    onChooseFiles: () -> Unit,
-    onCancelSending: () -> Unit,
+    onSendFiles: (SendTarget) -> Unit,
 ) {
     ScreenColumn {
-        ScreenTitle(stringResource(Res.string.connect_title)) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(Res.drawable.arrow_back), contentDescription = stringResource(Res.string.back))
-            }
-        }
+        ScreenTitle(stringResource(Res.string.connect_title), onBack = onBack)
         Text(stringResource(Res.string.connect_help), textAlign = TextAlign.Center)
         OutlinedTextField(
             value = state.address,
             onValueChange = onAddressChange,
-            enabled = !state.step.isBusySending,
             label = { Text(stringResource(Res.string.address_label)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
@@ -137,21 +114,9 @@ private fun ConnectContent(
                     onYes = { onKeyMatches(step.key) },
                 )
             }
-            is ConnectStep.ReadyToSend -> {
-                SendResult(step.lastResult)
-                PrimaryButton(stringResource(Res.string.choose_files), onChooseFiles)
-            }
-            ConnectStep.TooManyFiles -> {
-                ErrorMessage(stringResource(Res.string.too_many_files, MAX_FILES_PER_TRANSFER))
-                PrimaryButton(stringResource(Res.string.choose_files), onChooseFiles)
-            }
-            ConnectStep.Cancelled -> Problem(Res.string.send_cancelled, Res.string.choose_files, onChooseFiles)
-            ConnectStep.OpeningFiles -> Waiting(stringResource(Res.string.opening_files), onCancelSending)
-            is ConnectStep.WaitingForAnswer -> Waiting(waitingText(step.fileNames), onCancelSending)
-            is ConnectStep.Sending -> {
-                Text(stringResource(Res.string.sending, step.progress.fileName), textAlign = TextAlign.Center)
-                TransferProgressBar(step.progress)
-                SecondaryButton(stringResource(Res.string.cancel), onCancelSending)
+            is ConnectStep.Connected -> {
+                SuccessMessage(stringResource(Res.string.connected))
+                PrimaryButton(stringResource(Res.string.send_files), onClick = { onSendFiles(step.target) })
             }
         }
 
@@ -164,26 +129,9 @@ private fun ConnectContent(
     }
 }
 
-private val ConnectStep.isBusySending: Boolean
-    get() = this == ConnectStep.OpeningFiles || this is ConnectStep.WaitingForAnswer || this is ConnectStep.Sending
-
-private val ConnectStep.canChooseFiles: Boolean
-    get() = this is ConnectStep.ReadyToSend || this == ConnectStep.TooManyFiles || this == ConnectStep.Cancelled
-
 /** Hidden while another key is on screen, and once both devices have accepted each other. */
 private val ConnectStep.showsOwnKey: Boolean
-    get() = this !is ConnectStep.CheckKey && !canChooseFiles && !isBusySending
-
-@Composable
-private fun waitingText(fileNames: List<String>): String =
-    fileNames.singleOrNull()?.let { stringResource(Res.string.waiting_for_answer, it) }
-        ?: pluralStringResource(Res.plurals.waiting_for_answer_files, fileNames.size, fileNames.size)
-
-@Composable
-private fun Waiting(message: String, onCancel: () -> Unit) {
-    LoadingMessage(message)
-    SecondaryButton(stringResource(Res.string.cancel), onCancel)
-}
+    get() = this !is ConnectStep.CheckKey && this !is ConnectStep.Connected
 
 @Composable
 private fun Problem(message: StringResource, action: StringResource, onAction: () -> Unit) {

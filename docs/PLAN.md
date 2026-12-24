@@ -1,6 +1,6 @@
 # Project plan
 
-**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is built and waiting for review. Phase 3 is built and waiting for review.**
+**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4: steps 1 to 3 are done, step 4 is built and waiting for review.**
 
 Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
 
@@ -50,7 +50,7 @@ Each module is created in the phase that first needs it.
 | `:core:protocol` | Message format and transfer rules. No sockets. |
 | `:core:network` | Discovery, TLS and device identity |
 | `:core:storage` | Database, settings and files |
-| `:core:designsystem` | Theme and shared UI components |
+| `:core:designsystem` | Theme, shared UI components and the network permission request |
 
 ```mermaid
 graph TD
@@ -89,13 +89,13 @@ These are the latest stable versions on 23 December 2026. Each is checked again,
 | Koin | 4.2.2 | Dependency injection that works in common code. Hilt is Android-only. |
 | Serialization | 1.13.0 | Typed control messages in JSON, and navigation routes |
 | Okio | 3.18.2 | Streaming, files and SHA-256 in common code |
-| Room | 2.8.5 | Paired devices and history. Supports KMP. |
+| Room | 3.0.3 | Paired devices and history. Made for KMP. Used with KSP 2.3.16 and bundled SQLite 2.7.1. |
 | DataStore | 1.3.0 | Simple settings |
 | JmDNS | 3.6.5 | Discovery on desktop |
 | Bouncy Castle (`bcpkix`) | 1.87 | Creates the desktop certificate, because Java has no public API for it. Android Keystore does this on Android. |
 | FileKit | 0.17.1 | System file pickers. Not yet 1.0, so it stays behind our own interface. |
 | QRose | 1.3.1 | Draws QR codes in shared UI |
-| Google code scanner | 16.1.0 | Scans QR without a camera permission. Needs Google Play services; the matching code covers other phones. |
+| Google code scanner | 16.1.0 | Scans QR without a camera permission. Needs Google Play services; the matching code covers other phones. It reports usage statistics to Google. |
 | Kermit | 2.2.1 | Shared logging |
 | Turbine | 1.2.1 | Tests for `Flow` |
 
@@ -111,11 +111,11 @@ Each device announces a service on the Wi-Fi with a name, a port and a protocol 
 
 ### Pairing by QR code
 1. The laptop shows a QR code with its address, its full key fingerprint, and a random one-time token that expires after 2 minutes.
-2. The phone scans it and opens a TLS 1.3 connection.
+2. The phone scans it and opens a TLS 1.3 connection to a separate port. The laptop opens this port only while the code is shown, and it can only pair.
 3. The phone checks that the laptop's key matches the QR code. If it doesn't, it stops.
 4. The phone sends the token. The laptop checks it and allows it only once.
 5. The laptop shows "Pair with Pixel 10?" and the user confirms.
-6. Both save the other's key.
+6. The laptop saves the phone's key and answers. Then the phone saves the laptop's key.
 
 ### Pairing by matching code
 Used for two laptops, or when a phone can't scan.

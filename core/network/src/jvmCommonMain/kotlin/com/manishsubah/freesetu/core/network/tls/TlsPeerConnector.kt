@@ -9,6 +9,8 @@ import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.IOException
 import java.net.InetSocketAddress
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 class TlsPeerConnector(
     private val ioDispatcher: CoroutineDispatcher,
@@ -32,9 +34,10 @@ class TlsPeerConnector(
         address: PeerAddress,
         trustedPeer: KeyFingerprint?,
         onProblem: (ConnectOutcome.Problem) -> T,
+        timeout: Duration = 10.seconds,
         block: suspend (SecureConnection) -> T,
     ): T = withContext(ioDispatcher) {
-        val client = TlsClient(identity, ioDispatcher)
+        val client = TlsClient(identity, ioDispatcher, timeout)
         when (val result = client.connect(InetSocketAddress(address.host, address.port), trustedPeer)) {
             is ConnectionResult.Connected -> result.connection.use { connection ->
                 closingOnFailure(Closeable(connection::abort), ioDispatcher) {

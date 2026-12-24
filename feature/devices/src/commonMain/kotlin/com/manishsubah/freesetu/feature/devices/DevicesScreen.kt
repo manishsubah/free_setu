@@ -25,76 +25,85 @@ import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
 import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.core.designsystem.theme.Spacing
 import com.manishsubah.freesetu.core.domain.DeviceKind
-import com.manishsubah.freesetu.core.domain.NearbyDevice
+import com.manishsubah.freesetu.core.domain.PairedDevice
 import com.manishsubah.freesetu.feature.devices.resources.Res
 import com.manishsubah.freesetu.feature.devices.resources.devices_title
 import com.manishsubah.freesetu.feature.devices.resources.kind_laptop
 import com.manishsubah.freesetu.feature.devices.resources.kind_phone
 import com.manishsubah.freesetu.feature.devices.resources.laptop
+import com.manishsubah.freesetu.feature.devices.resources.list_failed
+import com.manishsubah.freesetu.feature.devices.resources.loading
 import com.manishsubah.freesetu.feature.devices.resources.no_devices
 import com.manishsubah.freesetu.feature.devices.resources.phone
-import com.manishsubah.freesetu.feature.devices.resources.sample_notice
-import com.manishsubah.freesetu.feature.devices.resources.search_failed
-import com.manishsubah.freesetu.feature.devices.resources.searching
+import com.manishsubah.freesetu.feature.devices.resources.tap_to_send
 import com.manishsubah.freesetu.feature.devices.resources.try_again
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
-/** [belowDevices] lets the app add content from other features, which this module does not know. */
+/**
+ * [onSendTo] is null on devices that cannot send. [belowDevices] lets the app add content from other features, which
+ * this module does not know.
+ */
 @Composable
 fun DevicesScreen(
+    onSendTo: ((PairedDevice) -> Unit)? = null,
     viewModel: DevicesViewModel = koinViewModel(),
     belowDevices: @Composable ColumnScope.() -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.devices_title))
-        DeviceList(state, onRetry = viewModel::onRetry)
+        DeviceList(state, onSendTo, onRetry = viewModel::onRetry)
         belowDevices()
     }
 }
 
 @Composable
-private fun DeviceList(state: DevicesUiState, onRetry: () -> Unit) {
+private fun DeviceList(state: DevicesUiState, onSendTo: ((PairedDevice) -> Unit)?, onRetry: () -> Unit) {
     when (state) {
-        DevicesUiState.Searching -> LoadingMessage(stringResource(Res.string.searching))
+        DevicesUiState.Loading -> LoadingMessage(stringResource(Res.string.loading))
         DevicesUiState.Empty -> Text(stringResource(Res.string.no_devices), textAlign = TextAlign.Center)
         DevicesUiState.Failed -> {
-            ErrorMessage(stringResource(Res.string.search_failed))
+            ErrorMessage(stringResource(Res.string.list_failed))
             SecondaryButton(stringResource(Res.string.try_again), onRetry)
         }
-        is DevicesUiState.Found -> {
-            Text(
-                text = stringResource(Res.string.sample_notice),
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                state.devices.forEach { device -> key(device.id) { DeviceRow(device) } }
-            }
+        is DevicesUiState.Paired -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            // By key and not by name, because two devices can have the same name.
+            state.devices.forEach { device -> key(device.key) { DeviceRow(device, onSendTo) } }
         }
     }
 }
 
 @Composable
-private fun DeviceRow(device: NearbyDevice) {
+private fun DeviceRow(device: PairedDevice, onSendTo: ((PairedDevice) -> Unit)?) {
+    // Merged, so a screen reader reads the whole row at once.
+    val modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    // Without an address, only the other device can connect.
+    if (onSendTo != null && device.address != null) {
+        Card(onClick = { onSendTo(device) }, modifier = modifier) {
+            DeviceInfo(device, action = stringResource(Res.string.tap_to_send))
+        }
+    } else {
+        Card(modifier) { DeviceInfo(device, action = null) }
+    }
+}
+
+@Composable
+private fun DeviceInfo(device: PairedDevice, action: String?) {
     val (icon, kind) = when (device.kind) {
         DeviceKind.Phone -> Res.drawable.phone to Res.string.kind_phone
         DeviceKind.Laptop -> Res.drawable.laptop to Res.string.kind_laptop
     }
-    // Merged, so a screen reader reads the name and the kind together.
-    Card(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Row(
-            modifier = Modifier.padding(Spacing.medium),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(painterResource(icon), contentDescription = null)
-            Column {
-                Text(device.name, style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(kind), style = MaterialTheme.typography.bodySmall)
-            }
+    Row(
+        modifier = Modifier.padding(Spacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null)
+        Column {
+            Text(device.name, style = MaterialTheme.typography.titleMedium)
+            Text(action ?: stringResource(kind), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

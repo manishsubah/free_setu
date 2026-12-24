@@ -19,7 +19,8 @@ interface PeerListener {
 data class FileOffer(val name: SafeFileName, val size: Long)
 
 sealed interface ListenerEvent {
-    data class Ready(val ownKey: KeyFingerprint, val addresses: List<PeerAddress>) : ListenerEvent
+    /** [addresses] is empty without a network. The [port] is open anyway. */
+    data class Ready(val ownKey: KeyFingerprint, val port: Int, val addresses: List<PeerAddress>) : ListenerEvent
 
     /** A device was refused because its key is not trusted. The user may choose to trust it. */
     data class Refused(val key: KeyFingerprint) : ListenerEvent

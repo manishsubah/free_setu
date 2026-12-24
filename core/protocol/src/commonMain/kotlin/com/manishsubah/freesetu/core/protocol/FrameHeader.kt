@@ -14,6 +14,9 @@ internal enum class FrameType(val code: Int, val maxLength: Int) {
     FileResult(7, CONTROL_LIMIT),
     Complete(8, CONTROL_LIMIT),
     Cancel(9, CONTROL_LIMIT),
+    PairRequest(10, CONTROL_LIMIT),
+    PairAccepted(11, CONTROL_LIMIT),
+    PairRefused(12, CONTROL_LIMIT),
 }
 
 /**
@@ -24,7 +27,7 @@ internal enum class FrameType(val code: Int, val maxLength: Int) {
  */
 class FrameHeader private constructor(internal val type: FrameType, val length: Int) {
 
-    /** True when raw bytes of a file follow. Otherwise a [Message] follows. */
+    /** True when raw bytes of a file follow. Otherwise a message follows. */
     val isFileData: Boolean get() = type == FrameType.FileData
 
     fun toBytes(): ByteArray = ByteArray(SIZE).also { bytes ->

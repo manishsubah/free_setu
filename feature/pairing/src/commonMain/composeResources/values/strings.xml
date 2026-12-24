@@ -1,0 +1,34 @@
+<resources>
+    <string name="paired">Paired with %1$s</string>
+    <string name="done">Done</string>
+
+    <string name="show_title">Pair a phone</string>
+    <string name="preparing_code">Preparing the code…</string>
+    <string name="show_help">Open Free Setu on the phone, press Pair with QR code, and scan this.</string>
+    <string name="qr_code">QR code for pairing</string>
+    <string name="show_limits">The code works once, for 2 minutes. Show it only to people you trust.</string>
+    <string name="ask_title">Pair with %1$s?</string>
+    <string name="ask_help">This phone will be able to connect without asking. You still choose whether to accept its files. Press Pair only if this is the phone you just used.</string>
+    <string name="ask_yes">Pair</string>
+    <string name="ask_no">Do not pair</string>
+    <string name="saving">Saving…</string>
+    <string name="new_code">Show a new code</string>
+    <string name="show_declined">The phone was not paired.</string>
+    <string name="show_expired">The code expired.</string>
+    <string name="show_no_network">This computer is not connected to a network. Connect to the same Wi-Fi as the phone.</string>
+    <string name="show_failed">Pairing did not work. Try again with a new code.</string>
+
+    <string name="scan_title">Pair with a laptop</string>
+    <string name="scan_help">Open Free Setu on the laptop and press Pair a phone. Then scan the code it shows.</string>
+    <string name="scan">Scan QR code</string>
+    <string name="scanning">Opening the scanner…</string>
+    <string name="waiting_for_laptop">Press Pair on the laptop</string>
+    <string name="permission_needed">Free Setu needs local network access to reach your laptop. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
+    <string name="scan_unavailable">The scanner is not ready. Google Play services may still be installing it. Try again in a minute, or go back and connect by address.</string>
+    <string name="scan_other_code">This is not a Free Setu pairing code.</string>
+    <string name="scan_code_not_valid">This code has expired or was already used. Show a new code on the laptop.</string>
+    <string name="scan_declined">The laptop did not agree to pair.</string>
+    <string name="scan_unreachable">The laptop did not answer. Check that the code is still on its screen, and that both devices are on the same Wi-Fi.</string>
+    <string name="scan_wrong_device">A different device answered, so pairing was stopped. Show a new code on the laptop and try again.</string>
+    <string name="scan_failed">Pairing did not work. Show a new code on the laptop and try again.</string>
+</resources>
