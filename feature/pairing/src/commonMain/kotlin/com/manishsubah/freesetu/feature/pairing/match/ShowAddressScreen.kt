@@ -16,6 +16,7 @@ import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.feature.pairing.resources.Res
 import com.manishsubah.freesetu.feature.pairing.resources.address_help
 import com.manishsubah.freesetu.feature.pairing.resources.address_limits
+import com.manishsubah.freesetu.feature.pairing.resources.choose_help
 import com.manishsubah.freesetu.feature.pairing.resources.codes_not_confirmed
 import com.manishsubah.freesetu.feature.pairing.resources.done
 import com.manishsubah.freesetu.feature.pairing.resources.match_failed
@@ -30,7 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-/** For phones without a camera. [receivingPort] is where this device receives files. The phone saves it for later. */
+/** For phones that cannot scan. The phone can find this device only while this is open. [receivingPort] is where this device receives files. The phone saves it for later. */
 @Composable
 fun ShowAddressScreen(
     receivingPort: Int,
@@ -43,6 +44,8 @@ fun ShowAddressScreen(
         when (val current = state) {
             ShowAddressUiState.Preparing -> LoadingMessage(stringResource(Res.string.preparing_address))
             is ShowAddressUiState.WaitingForPhone -> {
+                Text(stringResource(Res.string.choose_help), textAlign = TextAlign.Center)
+                Text(current.ownName, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 Text(stringResource(Res.string.address_help), textAlign = TextAlign.Center)
                 current.addresses.forEach { Address(it) }
                 Text(stringResource(Res.string.address_limits), textAlign = TextAlign.Center)
@@ -64,7 +67,7 @@ fun ShowAddressScreen(
 @Composable
 private fun Address(address: PeerAddress) = Text(
     text = address.toShortText(usualPort = PeerAddress.DEFAULT_PAIRING_PORT),
-    style = MaterialTheme.typography.headlineMedium,
+    style = MaterialTheme.typography.titleLarge,
 )
 
 @Composable

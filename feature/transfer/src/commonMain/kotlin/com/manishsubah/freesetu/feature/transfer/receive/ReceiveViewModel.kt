@@ -29,7 +29,7 @@ sealed interface ReceiveUiState {
 
     data class Listening(
         val port: Int,
-        val isOnNetwork: Boolean,
+        val isOnNetwork: Boolean = true,
         val offer: List<FileOffer>? = null,
         val transfer: ReceiveStatus? = null,
     ) : ReceiveUiState
@@ -87,7 +87,8 @@ class ReceiveViewModel(
 
     private fun onEvent(event: ListenerEvent) {
         when (event) {
-            is ListenerEvent.Ready -> _state.value = ReceiveUiState.Listening(event.port, event.isOnNetwork)
+            is ListenerEvent.Ready -> _state.value = ReceiveUiState.Listening(event.port)
+            is ListenerEvent.NetworkChanged -> updateListening { it.copy(isOnNetwork = event.isOnNetwork) }
             is ListenerEvent.Receiving -> showTransfer(ReceiveStatus.Receiving(event.progress))
             is ListenerEvent.Finished -> {
                 // Files that failed come first, so a long list cannot hide them.

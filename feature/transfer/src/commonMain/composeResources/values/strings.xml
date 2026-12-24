@@ -33,9 +33,9 @@
     <string name="send_not_saved">The laptop could not save it. Try again.</string>
     <string name="send_title">Send to %1$s</string>
     <string name="send_help">Choose files. The laptop asks before it saves them.</string>
-    <string name="send_unreachable">No answer. Open Free Setu on the laptop, and check that both devices are on the same Wi-Fi. If that does not help, the laptop may have a new address: pair again.</string>
+    <string name="send_unreachable">No answer. Open Free Setu on the laptop, and check that both devices are on the same Wi-Fi. If the laptop is not marked as nearby on the Devices screen, pair again.</string>
     <string name="send_not_recognized">The laptop does not recognize this phone. Pair again.</string>
-    <string name="send_wrong_device">A different device answered, so nothing was sent. The laptop may have a new address: pair again.</string>
+    <string name="send_wrong_device">A different device answered, so nothing was sent. Go back, wait until your laptop is marked as nearby, and try again.</string>
 
     <string name="receive_title">Ready to receive</string>
     <string name="starting">Starting…</string>

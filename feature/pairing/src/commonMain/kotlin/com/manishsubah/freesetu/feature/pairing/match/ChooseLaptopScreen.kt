@@ -17,6 +17,7 @@ import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
 import com.manishsubah.freesetu.core.designsystem.component.PrimaryButton
 import com.manishsubah.freesetu.core.designsystem.component.ScreenColumn
 import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
+import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.core.designsystem.component.SuccessMessage
 import com.manishsubah.freesetu.core.designsystem.permission.rememberLocalNetworkPermission
 import com.manishsubah.freesetu.feature.pairing.resources.Res
@@ -32,36 +33,41 @@ import com.manishsubah.freesetu.feature.pairing.resources.match_failed
 import com.manishsubah.freesetu.feature.pairing.resources.paired
 import com.manishsubah.freesetu.feature.pairing.resources.permission_needed
 import com.manishsubah.freesetu.feature.pairing.resources.scan_title
+import com.manishsubah.freesetu.feature.pairing.resources.type_address
 import com.manishsubah.freesetu.feature.pairing.resources.waiting_for_laptop_answer
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
-/** For pairing without a camera. The user types the address that the laptop shows. */
+/** For pairing without a camera. The user chooses the laptop, or types the address that it shows. */
 @Composable
-fun EnterAddressScreen(onBack: () -> Unit, viewModel: EnterAddressViewModel = koinViewModel()) {
+fun ChooseLaptopScreen(onBack: () -> Unit, viewModel: ChooseLaptopViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val connect = rememberLocalNetworkPermission { isGranted ->
         if (isGranted) viewModel.onConnect() else viewModel.onPermissionDenied()
     }
+    // The search notices the answer by itself.
+    val allowSearch = rememberLocalNetworkPermission {}
 
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.scan_title), onBack = onBack)
         when (val step = state.step) {
-            EnterAddressStep.Ready, is EnterAddressStep.Problem -> {
+            ChooseLaptopStep.Ready, is ChooseLaptopStep.Problem -> {
                 Text(stringResource(Res.string.enter_help), textAlign = TextAlign.Center)
-                AddressField(
-                    address = state.address,
-                    isWrong = step == EnterAddressStep.InvalidAddress,
-                    onChange = viewModel::onAddressChange,
-                    onDone = connect,
-                )
-                if (step is EnterAddressStep.Problem) ErrorMessage(problemText(step))
-                PrimaryButton(stringResource(Res.string.connect), connect)
+                if (step is ChooseLaptopStep.Problem) ErrorMessage(problemText(step))
+                LaptopList(state.search, viewModel::onChoose, onAllow = allowSearch)
+                when (val address = state.typedAddress) {
+                    null -> SecondaryButton(stringResource(Res.string.type_address), viewModel::onTypeInstead)
+                    else -> {
+                        val isWrong = step == ChooseLaptopStep.InvalidAddress
+                        AddressField(address, isWrong, onChange = viewModel::onAddressChange, onDone = connect)
+                        PrimaryButton(stringResource(Res.string.connect), connect)
+                    }
+                }
             }
-            EnterAddressStep.Connecting -> LoadingMessage(stringResource(Res.string.connecting))
-            is EnterAddressStep.Comparing -> CodeQuestion(step.question, viewModel::onAnswer)
-            EnterAddressStep.WaitingForAnswer -> LoadingMessage(stringResource(Res.string.waiting_for_laptop_answer))
-            is EnterAddressStep.Paired -> {
+            ChooseLaptopStep.Connecting -> LoadingMessage(stringResource(Res.string.connecting))
+            is ChooseLaptopStep.Comparing -> CodeQuestion(step.question, viewModel::onAnswer)
+            ChooseLaptopStep.WaitingForAnswer -> LoadingMessage(stringResource(Res.string.waiting_for_laptop_answer))
+            is ChooseLaptopStep.Paired -> {
                 SuccessMessage(stringResource(Res.string.paired, step.deviceName))
                 PrimaryButton(stringResource(Res.string.done), onBack)
             }
@@ -87,12 +93,12 @@ private fun AddressField(address: String, isWrong: Boolean, onChange: (String) -
     )
 
 @Composable
-private fun problemText(problem: EnterAddressStep.Problem) = stringResource(
+private fun problemText(problem: ChooseLaptopStep.Problem) = stringResource(
     when (problem) {
-        EnterAddressStep.InvalidAddress -> Res.string.address_invalid
-        EnterAddressStep.PermissionNeeded -> Res.string.permission_needed
-        EnterAddressStep.Declined -> Res.string.codes_not_confirmed
-        EnterAddressStep.Unreachable -> Res.string.enter_unreachable
-        EnterAddressStep.Failed -> Res.string.match_failed
+        ChooseLaptopStep.InvalidAddress -> Res.string.address_invalid
+        ChooseLaptopStep.PermissionNeeded -> Res.string.permission_needed
+        ChooseLaptopStep.Declined -> Res.string.codes_not_confirmed
+        ChooseLaptopStep.Unreachable -> Res.string.enter_unreachable
+        ChooseLaptopStep.Failed -> Res.string.match_failed
     },
 )

@@ -15,7 +15,7 @@ import com.manishsubah.freesetu.core.designsystem.component.SuccessMessage
 import com.manishsubah.freesetu.core.designsystem.permission.rememberLocalNetworkPermission
 import com.manishsubah.freesetu.feature.pairing.resources.Res
 import com.manishsubah.freesetu.feature.pairing.resources.done
-import com.manishsubah.freesetu.feature.pairing.resources.no_camera
+import com.manishsubah.freesetu.feature.pairing.resources.cannot_scan
 import com.manishsubah.freesetu.feature.pairing.resources.paired
 import com.manishsubah.freesetu.feature.pairing.resources.permission_needed
 import com.manishsubah.freesetu.feature.pairing.resources.scan
@@ -36,7 +36,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun ScanCodeScreen(
     onBack: () -> Unit,
-    onTypeAddress: () -> Unit,
+    onCannotScan: () -> Unit,
     viewModel: ScanCodeViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -44,6 +44,8 @@ fun ScanCodeScreen(
     val scan = rememberLocalNetworkPermission { isGranted ->
         if (isGranted) viewModel.onScan() else viewModel.onPermissionDenied()
     }
+    // Whatever the user answers, the next screen still offers to type an address.
+    val chooseLaptop = rememberLocalNetworkPermission { onCannotScan() }
 
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.scan_title), onBack = onBack)
@@ -51,7 +53,7 @@ fun ScanCodeScreen(
             ScanCodeUiState.Ready -> {
                 Text(stringResource(Res.string.scan_help), textAlign = TextAlign.Center)
                 PrimaryButton(stringResource(Res.string.scan), scan)
-                SecondaryButton(stringResource(Res.string.no_camera), onTypeAddress)
+                SecondaryButton(stringResource(Res.string.cannot_scan), chooseLaptop)
             }
             ScanCodeUiState.Scanning -> LoadingMessage(stringResource(Res.string.scanning))
             ScanCodeUiState.Pairing -> LoadingMessage(stringResource(Res.string.waiting_for_laptop))
@@ -62,7 +64,7 @@ fun ScanCodeScreen(
             is ScanCodeUiState.Problem -> {
                 ErrorMessage(problemText(current))
                 PrimaryButton(stringResource(Res.string.scan), scan)
-                SecondaryButton(stringResource(Res.string.no_camera), onTypeAddress)
+                SecondaryButton(stringResource(Res.string.cannot_scan), chooseLaptop)
             }
         }
     }

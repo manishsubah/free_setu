@@ -4,7 +4,7 @@
 |---|---|
 | 1. Remove a paired device | Done |
 | 2. Matching code rules: messages, the code and attack tests | Done |
-| 3. Screens for the matching code | Built, waiting for review |
+| 3. Screens for the matching code | Done |
 
 # Step 1: Remove a paired device
 
@@ -298,7 +298,7 @@ Show the code as `482 913`, because groups are easier to compare.
 ## Read the code in this order
 
 1. `feature/pairing/.../match/ShowAddressViewModel.kt`: the laptop's states. Start with the sealed interface.
-2. `feature/pairing/.../match/EnterAddressViewModel.kt`: the same for the phone, plus the typed address
+2. `feature/pairing/.../match/EnterAddressViewModel.kt` (since Phase 6 `ChooseLaptopViewModel.kt`): the same for the phone, plus the typed address
 3. `feature/pairing/.../UserAnswer.kt`: how a coroutine waits for a button. **The most useful idea of this step.**
 4. `feature/pairing/.../match/CodeQuestion.kt`: one question, used by both screens
 5. `app/shared/.../navigation/AppNavigation.kt`: `replace` closes one way to pair before it opens the other

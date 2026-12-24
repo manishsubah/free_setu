@@ -8,7 +8,8 @@ interface PeerListener {
     /**
      * Listens while the flow is collected.
      *
-     * Only devices in [trustedKeys] can connect. Others are refused without asking the user. When a key leaves the set, its connections close at once.
+     * Only devices in [trustedKeys] can connect. Others are refused without asking the user. When a key leaves the
+     * set, its connections close at once.
      *
      * Nothing is saved until [shouldAccept] returns true. It is asked about one transfer at a time, with all its
      * files, and is cancelled when the user takes too long or the device is no longer trusted.
@@ -22,8 +23,11 @@ interface PeerListener {
 data class FileOffer(val name: SafeFileName, val size: Long)
 
 sealed interface ListenerEvent {
-    /** The [port] is open even when this device is not [isOnNetwork]. */
-    data class Ready(val port: Int, val isOnNetwork: Boolean) : ListenerEvent
+    /** The [port] is open, even without a network. */
+    data class Ready(val port: Int) : ListenerEvent
+
+    /** Sent once after [Ready], and again when this device joins or leaves a network. */
+    data class NetworkChanged(val isOnNetwork: Boolean) : ListenerEvent
 
     data class Receiving(val progress: TransferProgress) : ListenerEvent
 

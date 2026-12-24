@@ -57,8 +57,8 @@ class ShowAddressViewModelTest {
     fun pairsAfterTheUserComparesTheCodes() = runTest(dispatcher) {
         assertEquals(ShowAddressUiState.Preparing, state())
         assertEquals(listOf(48620), host.ports)
-        host.send(MatchingEvent.Ready(addresses))
-        assertEquals(ShowAddressUiState.WaitingForPhone(addresses), state())
+        host.send(MatchingEvent.Ready(assertNotNull(DeviceName.from("Office Mac")), addresses))
+        assertEquals(ShowAddressUiState.WaitingForPhone("Office Mac", addresses), state())
 
         val answer = compare()
         assertEquals(ShowAddressUiState.Comparing(question), state())

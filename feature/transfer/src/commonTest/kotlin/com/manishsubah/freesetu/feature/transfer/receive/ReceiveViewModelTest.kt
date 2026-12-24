@@ -97,6 +97,18 @@ class ReceiveViewModelTest {
     }
 
     @Test
+    fun followsTheNetworkWithoutLosingAnythingElse() {
+        val viewModel = listeningViewModel()
+        listener.send(ListenerEvent.Finished(listOf(ReceivedFile("a.txt"))))
+        val before = viewModel.listening()
+
+        listener.send(ListenerEvent.NetworkChanged(isOnNetwork = false))
+        assertEquals(before.copy(isOnNetwork = false), viewModel.listening())
+        listener.send(ListenerEvent.NetworkChanged(isOnNetwork = true))
+        assertEquals(before, viewModel.listening())
+    }
+
+    @Test
     fun acceptsFilesOnlyWhenTheUserSaysSo() = runTest(UnconfinedTestDispatcher()) {
         val viewModel = listeningViewModel()
         for (isAccepted in listOf(true, false)) {
@@ -144,7 +156,7 @@ class ReceiveViewModelTest {
 
     private fun listeningViewModel(paired: Set<KeyFingerprint> = emptySet()) = ReceiveViewModel(listener, pairedDevices).also {
         pairedDevices.send(paired)
-        listener.send(ListenerEvent.Ready(port = 48620, isOnNetwork = true))
+        listener.send(ListenerEvent.Ready(port = 48620))
     }
 
     private fun ReceiveViewModel.listening() = assertIs<ReceiveUiState.Listening>(state.value)

@@ -4,10 +4,15 @@ import android.content.Context
 import com.manishsubah.freesetu.AndroidFilePicker
 import com.manishsubah.freesetu.DeviceRole
 import com.manishsubah.freesetu.GoogleCodeScanner
+import com.manishsubah.freesetu.core.domain.DeviceDiscovery
 import com.manishsubah.freesetu.core.domain.FileSender
 import com.manishsubah.freesetu.core.domain.MatchingGuest
 import com.manishsubah.freesetu.core.domain.OwnKey
+import com.manishsubah.freesetu.core.domain.PairingDiscovery
 import com.manishsubah.freesetu.core.domain.PairingGuest
+import com.manishsubah.freesetu.core.network.discovery.NsdDeviceDiscovery
+import com.manishsubah.freesetu.core.network.discovery.NsdPairingDiscovery
+import com.manishsubah.freesetu.core.network.discovery.NsdSearch
 import com.manishsubah.freesetu.core.network.pairing.TlsMatchingGuest
 import com.manishsubah.freesetu.core.network.pairing.TlsPairingGuest
 import com.manishsubah.freesetu.core.network.tls.TlsPeerConnector
@@ -40,6 +45,9 @@ internal actual fun platformModules(): List<Module> = listOf(
         single { DeviceRole.Sends }
         single { TlsPeerConnector(Dispatchers.IO) { androidKeystoreIdentity() } }
         single<FileSender> { TlsFileSender(connector = get(), ioDispatcher = Dispatchers.IO) }
+        single { NsdSearch(Dispatchers.IO) { get() } }
+        single<DeviceDiscovery> { NsdDeviceDiscovery(get()) }
+        single<PairingDiscovery> { NsdPairingDiscovery(get()) }
         single<FilePicker> { AndroidFilePicker }
         single<PairingGuest> { TlsPairingGuest(connector = get(), pairedDevices = get()) { ownDevice(get()) } }
         single<MatchingGuest> {

@@ -21,8 +21,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** A laptop whose [key] the user already trusts. Files go to that key only, whoever answers at [address]. */
-data class SendTarget(val name: String, val address: PeerAddress, val key: KeyFingerprint)
+/** A laptop whose [key] the user already trusts. Files go to that key only, whoever answers at the [addresses]. */
+data class SendTarget(val name: String, val addresses: List<PeerAddress>, val key: KeyFingerprint)
 
 /** [target] is null until a laptop has been chosen. */
 data class SendUiState(val target: SendTarget? = null, val step: SendStep = SendStep.Ready())
@@ -104,7 +104,7 @@ class SendViewModel(private val sender: FileSender, private val pairedDevices: P
         sending?.cancel()
         sending = viewModelScope.launch {
             show(SendStep.OpeningFiles)
-            sender.send(target.address, target.key, lastFiles).collect { event ->
+            sender.send(target.addresses, target.key, lastFiles).collect { event ->
                 show(
                     when (event) {
                         is SendEvent.WaitingForAnswer -> SendStep.WaitingForAnswer(event.fileNames)

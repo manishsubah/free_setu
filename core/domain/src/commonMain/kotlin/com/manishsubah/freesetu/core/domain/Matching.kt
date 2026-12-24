@@ -36,8 +36,8 @@ interface MatchingHost {
 }
 
 sealed interface MatchingEvent {
-    /** The user types one of these on the other device. */
-    data class Ready(val addresses: List<PeerAddress>) : MatchingEvent
+    /** The user chooses [ownName] on the other device, or types one of the [addresses] there. */
+    data class Ready(val ownName: DeviceName, val addresses: List<PeerAddress>) : MatchingEvent
     data class Ended(val result: PairingEvent.Ended) : MatchingEvent
 }
 

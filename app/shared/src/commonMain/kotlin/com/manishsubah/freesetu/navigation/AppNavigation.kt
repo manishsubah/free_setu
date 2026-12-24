@@ -16,7 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.manishsubah.freesetu.core.designsystem.component.PrimaryButton
 import com.manishsubah.freesetu.feature.devices.DevicesScreen
-import com.manishsubah.freesetu.feature.pairing.match.EnterAddressScreen
+import com.manishsubah.freesetu.feature.pairing.match.ChooseLaptopScreen
 import com.manishsubah.freesetu.feature.pairing.match.ShowAddressScreen
 import com.manishsubah.freesetu.feature.pairing.scan.ScanCodeScreen
 import com.manishsubah.freesetu.feature.pairing.show.ShowCodeScreen
@@ -43,11 +43,9 @@ fun SenderNavigation(sendViewModel: SendViewModel = koinViewModel()) {
     TabNavigation(navController) {
         composable<DevicesRoute> {
             DevicesScreen(
-                onSendTo = { device ->
-                    device.address?.let {
-                        sendViewModel.onOpen(SendTarget(device.name, it, device.key))
-                        navController.open(SendRoute)
-                    }
+                onSendTo = { device, addresses ->
+                    sendViewModel.onOpen(SendTarget(device.name, addresses, device.key))
+                    navController.open(SendRoute)
                 },
             ) {
                 PrimaryButton(stringResource(Res.string.pair_with_laptop), { navController.open(ScanCodeRoute) })
@@ -56,10 +54,10 @@ fun SenderNavigation(sendViewModel: SendViewModel = koinViewModel()) {
         composable<ScanCodeRoute> {
             ScanCodeScreen(
                 onBack = { navController.close<ScanCodeRoute>() },
-                onTypeAddress = { navController.replace<ScanCodeRoute>(EnterAddressRoute) },
+                onCannotScan = { navController.replace<ScanCodeRoute>(ChooseLaptopRoute) },
             )
         }
-        composable<EnterAddressRoute> { EnterAddressScreen(onBack = { navController.close<EnterAddressRoute>() }) }
+        composable<ChooseLaptopRoute> { ChooseLaptopScreen(onBack = { navController.close<ChooseLaptopRoute>() }) }
         composable<SendRoute> { SendScreen(sendViewModel, onBack = { navController.close<SendRoute>() }) }
     }
 }

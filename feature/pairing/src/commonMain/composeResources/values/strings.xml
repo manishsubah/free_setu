@@ -32,8 +32,7 @@
     <string name="scan_wrong_device">A different device answered, so pairing was stopped. Show a new code on the laptop and try again.</string>
     <string name="scan_failed">Pairing did not work. Show a new code on the laptop and try again.</string>
 
-    <string name="no_camera">Can’t scan? Type an address</string>
-    <string name="no_camera_on_phone">Can’t scan?</string>
+    <string name="cannot_scan">Can’t scan?</string>
     <string name="code_title">Does %1$s show the same code?</string>
     <string name="code_help">Compare all 6 digits. If they are different, another device may be between these two.</string>
     <string name="code_matches">It matches</string>
@@ -42,17 +41,21 @@
     <string name="match_failed">Pairing did not work. Start again on both devices.</string>
 
     <string name="preparing_address">Preparing…</string>
-    <string name="address_help">Open Free Setu on the phone and press Pair with a laptop. Then choose to type an address, and type:</string>
-    <string name="address_limits">This works for one try, for 2 minutes. After that, start again.</string>
+    <string name="address_help">If the phone does not show it, type this address there. On a Mac, also check that Free Setu is allowed in System Settings, under Privacy &amp; Security, Local Network.</string>
+    <string name="choose_help">Open Free Setu on the phone, press Pair with a laptop, and then Can’t scan? Choose this laptop there:</string>
+    <string name="address_limits">This works for one try, for 2 minutes. During that time, everyone on this network can see the name of this computer.</string>
     <string name="waiting_for_phone">Press It matches on the phone too</string>
     <string name="waiting_too_long">No phone connected in time.</string>
     <string name="try_again">Try again</string>
 
-    <string name="enter_help">On the laptop, press Pair a phone, and then the button below the QR code. Type the address it shows.</string>
+    <string name="enter_help">On the laptop, press Pair a phone, and then Can’t scan?</string>
+    <string name="searching">Looking for laptops…</string>
+    <string name="allow_search">Find laptops on this Wi-Fi</string>
+    <string name="type_address">Type an address instead</string>
     <string name="address_label">Laptop address</string>
     <string name="address_invalid">Type an address like 192.168.1.5</string>
     <string name="connect">Connect</string>
     <string name="connecting">Connecting…</string>
     <string name="waiting_for_laptop_answer">Press It matches on the laptop too</string>
-    <string name="enter_unreachable">No answer. Check the address, that the laptop still shows it, and that both devices are on the same Wi-Fi.</string>
+    <string name="enter_unreachable">No answer. Check that the laptop still waits for a phone, and that both devices are on the same Wi-Fi. If you typed the address, check it too.</string>
 </resources>

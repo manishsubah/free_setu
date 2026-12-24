@@ -23,6 +23,8 @@ class TlsPairingHost(
     private val ioDispatcher: CoroutineDispatcher,
     private val pairedDevices: PairedDevices,
     private val ownDevice: () -> OwnDevice,
+    // The QR code contains the port, so any free one is fine.
+    private val port: Int = 0,
     private val limits: PairingLimits = PairingLimits(),
     private val findAddresses: () -> List<String> = ::localAddresses,
     loadIdentity: () -> DeviceIdentity,
@@ -36,8 +38,7 @@ class TlsPairingHost(
     ): Flow<PairingEvent> = channelFlow {
         val code = OneTimeCode()
         val result = PairingServer(ioDispatcher, limits, findAddresses, identity).pairOnce(
-            // The QR code contains the port, so any free one is fine.
-            port = 0,
+            port,
             onReady = { send(PairingEvent.Ready(PairingInvitation(it, identity.fingerprint, code.token))) },
             expire = code::expire,
         ) { connection, message ->

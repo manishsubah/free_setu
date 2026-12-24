@@ -9,8 +9,10 @@ fun interface FileSender {
     /**
      * Sends 1 to [MAX_FILES_PER_TRANSFER] files while the flow is collected, and ends with [SendEvent.Finished].
      * Stop collecting to cancel.
+     *
+     * Tries the [addresses] in this order until the device with the key [trustedPeer] answers.
      */
-    fun send(address: PeerAddress, trustedPeer: KeyFingerprint, files: List<FileSource>): Flow<SendEvent>
+    fun send(addresses: List<PeerAddress>, trustedPeer: KeyFingerprint, files: List<FileSource>): Flow<SendEvent>
 }
 
 /** [doneBytes] and [totalBytes] count all files together. [fileNumber] starts at 1. */

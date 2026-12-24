@@ -7,6 +7,9 @@
     <string name="kind_phone">Phone</string>
     <string name="kind_laptop">Laptop</string>
     <string name="tap_to_send">Laptop. Tap to send files.</string>
+    <string name="tap_to_send_nearby">Nearby. Tap to send files.</string>
+    <string name="find_laptops">Find my laptops on this Wi-Fi</string>
+    <string name="search_refused">Free Setu needs local network access to find your laptops. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
     <string name="remove_device">Remove %1$s</string>
     <string name="remove_question">Remove %1$s?</string>
     <string name="remove_help">If a transfer with this device is running, it stops. To use the device again, you must pair again.</string>

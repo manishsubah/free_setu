@@ -9,6 +9,8 @@ import com.manishsubah.freesetu.core.domain.PairingEvent
 import com.manishsubah.freesetu.core.domain.PairingRequest
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.network.randomHex
+import com.manishsubah.freesetu.core.network.discovery.ServiceAnnouncer
+import com.manishsubah.freesetu.core.network.discovery.pairingAnnouncement
 import com.manishsubah.freesetu.core.network.tls.DeviceIdentity
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.network.tls.localAddresses
@@ -22,6 +24,7 @@ import com.manishsubah.freesetu.core.protocol.PairRefused
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.all
@@ -29,12 +32,16 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+private const val RANDOM_BYTES_IN_NAME = 4
 
 /** Pairs with the device whose user sees the same 6 digits. */
 class TlsMatchingHost(
     private val ioDispatcher: CoroutineDispatcher,
     private val pairedDevices: PairedDevices,
+    private val announcer: ServiceAnnouncer,
     private val ownDevice: () -> OwnDevice,
     private val port: Int = PeerAddress.DEFAULT_PAIRING_PORT,
     private val limits: PairingLimits = PairingLimits(),
@@ -49,20 +56,33 @@ class TlsMatchingHost(
         isSameCode: suspend (MatchingQuestion) -> Boolean,
     ): Flow<MatchingEvent> = channelFlow {
         val isFree = AtomicBoolean(true)
+        val ready = CompletableDeferred<List<PeerAddress>>()
+        val announcing = launch { announce(ready.await()) }
         val result = PairingServer(ioDispatcher, limits, findAddresses, identity).pairOnce(
             port = port,
-            onReady = { send(MatchingEvent.Ready(it)) },
+            onReady = {
+                send(MatchingEvent.Ready(ownDevice().name, it))
+                ready.complete(it)
+            },
             expire = { isFree.compareAndSet(true, false) },
         ) { connection, message ->
             // Taken before our number is sent. With more tries, an attacker could wait for a code that fits.
             if (message is MatchOffer && isFree.compareAndSet(true, false)) {
+                // Other phones would only fail here.
+                announcing.cancel()
                 match(connection, message, receivingPort, isSameCode)
             } else {
                 null
             }
         }
+        announcing.cancel()
         send(MatchingEvent.Ended(result))
     }.flowOn(ioDispatcher)
+
+    private suspend fun announce(addresses: List<PeerAddress>) {
+        val service = pairingAnnouncement(ownDevice().name, addresses.first().port, randomHex(RANDOM_BYTES_IN_NAME))
+        announcer.announce(service, addresses.map { it.host })
+    }
 
     private suspend fun match(
         connection: SecureConnection,
@@ -98,14 +118,25 @@ class TlsMatchingHost(
         question: MatchingQuestion,
         isSameCode: suspend (MatchingQuestion) -> Boolean,
     ): Boolean {
+        val hasRefused = AtomicBoolean(false)
         connection.setIdleTimeout(limits.decision + 10.seconds)
         return merge(
             flow {
                 val isAllowed = withTimeoutOrNull(limits.decision) { isSameCode(question) } ?: false
-                if (!isAllowed) connection.sendIfConnected(PairRefused(PairRefusal.Declined))
+                if (!isAllowed) {
+                    hasRefused.set(true)
+                    connection.sendIfConnected(PairRefused(PairRefusal.Declined))
+                }
                 emit(isAllowed)
             },
-            flow { emit(guestAgrees(connection)) },
+            flow {
+                try {
+                    emit(guestAgrees(connection))
+                } catch (e: IOException) {
+                    // The phone hangs up after our no. That can arrive here before the no itself.
+                    if (!hasRefused.get()) throw e
+                }
+            },
         ).all { it }
     }
 

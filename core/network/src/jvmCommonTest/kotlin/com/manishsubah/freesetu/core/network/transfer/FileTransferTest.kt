@@ -19,6 +19,8 @@ import com.manishsubah.freesetu.core.domain.SentFile
 import com.manishsubah.freesetu.core.domain.TransferProgress
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.network.tls.TlsFixture
+import com.manishsubah.freesetu.core.network.tls.TlsServer
+import com.manishsubah.freesetu.core.network.tls.freeLoopbackPort
 import com.manishsubah.freesetu.core.network.tls.greetAsServer
 import com.manishsubah.freesetu.core.protocol.Answer
 import com.manishsubah.freesetu.core.protocol.Complete
@@ -33,6 +35,7 @@ import com.manishsubah.freesetu.core.protocol.Side
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
+import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.random.Random
@@ -76,7 +79,7 @@ class FileTransferTest {
     fun aFileArrivesUnchanged() = transferTest {
         val content = Random(seed = 1).nextBytes(3 * CHUNK_SIZE + 17)
         withReceiver { address ->
-            val seen = tls.sender().send(address, tls.laptop.fingerprint, listOf(MemoryFile("photo.jpg", content))).toList()
+            val seen = tls.sender().send(listOf(address), tls.laptop.fingerprint, listOf(MemoryFile("photo.jpg", content))).toList()
             assertEquals(SendEvent.WaitingForAnswer(listOf("photo.jpg")), seen.first())
             assertEquals(SendEvent.Finished(sent("photo.jpg")), seen.last())
         }
@@ -178,7 +181,7 @@ class FileTransferTest {
     fun cancellingStopsBothSidesAndLeavesNothing() = transferTest {
         withReceiver { address ->
             val endless = EndlessFile()
-            tls.sender().send(address, tls.laptop.fingerprint, listOf(endless)).first {
+            tls.sender().send(listOf(address), tls.laptop.fingerprint, listOf(endless)).first {
                 it is SendEvent.Sending && it.progress.doneBytes > 0
             }
             assertTrue(endless.isClosed)
@@ -212,7 +215,7 @@ class FileTransferTest {
     @Test
     fun aStrangersReceiverGetsNothing() = transferTest {
         withReceiver { address ->
-            val outcome = tls.sender().send(address, tls.stranger.fingerprint, listOf(smallFile())).last()
+            val outcome = tls.sender().send(listOf(address), tls.stranger.fingerprint, listOf(smallFile())).last()
             val problem = ConnectOutcome.UntrustedPeer(tls.laptop.fingerprint)
             assertEquals(SendEvent.Finished(SendOutcome.NotConnected(problem)), outcome)
         }
@@ -221,11 +224,30 @@ class FileTransferTest {
 
     // Several files
 
+    /** Somebody can copy the announcement of the laptop and add another address, so a wrong answer must not stop us. */
+    @Test
+    fun theRightLaptopIsFoundAmongWrongAddresses() = transferTest {
+        val strangersOwn = TlsServer(InetSocketAddress("127.0.0.1", 0), tls.stranger, { true }, Dispatchers.IO)
+        val strangerServing = launch { strangersOwn.serve { it.greetAsServer() } }
+        val stranger = PeerAddress("127.0.0.1", strangersOwn.port)
+        val nobody = PeerAddress("127.0.0.1", freeLoopbackPort())
+        withReceiver { laptop ->
+            assertEquals(sent("a.txt"), sendToAny(listOf(nobody, stranger, laptop)))
+        }
+        // "A different device answered" tells the user more than "No answer".
+        assertEquals(
+            SendOutcome.NotConnected(ConnectOutcome.UntrustedPeer(tls.stranger.fingerprint)),
+            sendToAny(listOf(nobody, stranger, nobody)),
+        )
+        assertEquals(SendOutcome.NotConnected(ConnectOutcome.Unreachable), sendToAny(listOf(nobody, nobody)))
+        strangerServing.cancelAndJoin()
+    }
+
     @Test
     fun severalFilesArriveInOneTransfer() = transferTest {
         val files = List(5) { MemoryFile("$it.bin", Random(it).nextBytes(it * CHUNK_SIZE)) }
         withReceiver { address ->
-            val seen = tls.sender().send(address, tls.laptop.fingerprint, files).toList()
+            val seen = tls.sender().send(listOf(address), tls.laptop.fingerprint, files).toList()
             assertEquals(SendEvent.Finished(sent(*files.map { it.name }.toTypedArray())), seen.last())
         }
         assertEquals(files.map { it.name }, offers.single().map { it.name.value })
@@ -234,12 +256,13 @@ class FileTransferTest {
 
     @Test
     fun progressCountsAllFilesTogether() = transferTest {
-        val files = List(3) { MemoryFile("$it", ByteArray(200 * CHUNK_SIZE)) }
-        val total = 3L * 200 * CHUNK_SIZE
+        val files = List(3) { SlowFile("$it", ByteArray(30 * CHUNK_SIZE)) }
+        val total = 3L * 30 * CHUNK_SIZE
         withReceiver { address ->
-            val seen = tls.sender().send(address, tls.laptop.fingerprint, files).toList()
+            val seen = tls.sender().send(listOf(address), tls.laptop.fingerprint, files).toList()
                 .filterIsInstance<SendEvent.Sending>().map { it.progress }
             assertEquals(TransferProgress("0", fileNumber = 1, fileCount = 3, doneBytes = 0, totalBytes = total), seen.first())
+            assertEquals(setOf(1, 2, 3), seen.map { it.fileNumber }.toSet())
             assertEquals(seen.map { it.doneBytes }.sorted(), seen.map { it.doneBytes })
             seen.forEach { assertTrue(it.doneBytes in (it.fileNumber - 1) * total / 3..it.fileNumber * total / 3, "$it") }
         }
@@ -272,7 +295,7 @@ class FileTransferTest {
     @Test
     fun savedFilesStayWhenTheRestIsCancelled() = transferTest {
         withReceiver { address ->
-            tls.sender().send(address, tls.laptop.fingerprint, listOf(smallFile(), EndlessFile(Long.MAX_VALUE / 2))).first {
+            tls.sender().send(listOf(address), tls.laptop.fingerprint, listOf(smallFile(), EndlessFile(Long.MAX_VALUE / 2))).first {
                 it is SendEvent.Sending && it.progress.fileNumber == 2
             }
             val received = listOf(ReceivedFile("a.txt"), ReceivedFile("endless", ReceiveFailure.Cancelled))
@@ -294,7 +317,7 @@ class FileTransferTest {
     fun cancellingWhileTheUserDecidesIsReported() = transferTest {
         val answer = CompletableDeferred<Boolean>()
         withReceiver(shouldAccept = { answer.await() }) { address ->
-            tls.sender().send(address, tls.laptop.fingerprint, listOf(smallFile())).first { it is SendEvent.WaitingForAnswer }
+            tls.sender().send(listOf(address), tls.laptop.fingerprint, listOf(smallFile())).first { it is SendEvent.WaitingForAnswer }
             answer.complete(true)
             val failure = assertIs<ListenerEvent.Finished>(awaitFailure()).files.single().failure
             // The answer can reach a connection that is already closed, and then the reason is lost.
@@ -524,8 +547,11 @@ class FileTransferTest {
 
     private suspend fun send(address: PeerAddress, file: FileSource): SendOutcome = send(address, listOf(file))
 
+    private suspend fun sendToAny(addresses: List<PeerAddress>): SendOutcome =
+        assertIs<SendEvent.Finished>(tls.sender().send(addresses, tls.laptop.fingerprint, listOf(smallFile())).last()).outcome
+
     private suspend fun send(address: PeerAddress, files: List<FileSource>): SendOutcome =
-        assertIs<SendEvent.Finished>(tls.sender().send(address, tls.laptop.fingerprint, files).last()).outcome
+        assertIs<SendEvent.Finished>(tls.sender().send(listOf(address), tls.laptop.fingerprint, files).last()).outcome
 
     private fun lastEvent() = generateSequence { events.tryReceive().getOrNull() }.last()
 
@@ -554,6 +580,18 @@ class FileTransferTest {
 
     private fun transferTest(block: suspend CoroutineScope.() -> Unit) = runBlocking {
         withContext(Dispatchers.IO) { withTimeout(20.seconds, block) }
+    }
+
+    /** Takes about 0.3 seconds, so there is progress to report for each file. */
+    private class SlowFile(name: String, content: ByteArray) : FileSource {
+        private val file = MemoryFile(name, content)
+
+        override fun open() = object : OpenFile by file {
+            override fun read(buffer: ByteArray): Int {
+                Thread.sleep(10)
+                return file.read(buffer)
+            }
+        }
     }
 
     private class MemoryFile(

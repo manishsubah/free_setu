@@ -26,6 +26,15 @@ compose.desktop {
 
             macOS {
                 bundleID = "com.manishsubah.freesetu"
+                // macOS shows this text when it asks whether the app may use the local network.
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>NSLocalNetworkUsageDescription</key>
+                        <string>Free Setu needs the local network so your phone can find this computer.</string>
+                        <key>NSBonjourServices</key>
+                        <array><string>_freesetu._tcp</string><string>_freesetu-pair._tcp</string></array>
+                    """
+                }
             }
         }
     }

@@ -26,11 +26,14 @@ import com.manishsubah.freesetu.core.designsystem.component.QuestionDialog
 import com.manishsubah.freesetu.core.designsystem.component.ScreenColumn
 import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
 import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
+import com.manishsubah.freesetu.core.designsystem.permission.rememberLocalNetworkPermission
 import com.manishsubah.freesetu.core.designsystem.theme.Spacing
 import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.core.domain.PairedDevice
+import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.feature.devices.resources.Res
 import com.manishsubah.freesetu.feature.devices.resources.devices_title
+import com.manishsubah.freesetu.feature.devices.resources.find_laptops
 import com.manishsubah.freesetu.feature.devices.resources.keep
 import com.manishsubah.freesetu.feature.devices.resources.kind_laptop
 import com.manishsubah.freesetu.feature.devices.resources.kind_phone
@@ -44,26 +47,33 @@ import com.manishsubah.freesetu.feature.devices.resources.remove_device
 import com.manishsubah.freesetu.feature.devices.resources.remove_failed
 import com.manishsubah.freesetu.feature.devices.resources.remove_help
 import com.manishsubah.freesetu.feature.devices.resources.remove_question
+import com.manishsubah.freesetu.feature.devices.resources.search_refused
 import com.manishsubah.freesetu.feature.devices.resources.tap_to_send
+import com.manishsubah.freesetu.feature.devices.resources.tap_to_send_nearby
 import com.manishsubah.freesetu.feature.devices.resources.try_again
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * [onSendTo] is null on devices that cannot send. [belowDevices] lets the app add content from other features, which
+ * [onSendTo] is null on devices that cannot send. It receives every address where the laptop may be. [belowDevices] lets the app add content from other features, which
  * this module does not know.
  */
 @Composable
 fun DevicesScreen(
-    onSendTo: ((PairedDevice) -> Unit)? = null,
+    onSendTo: ((PairedDevice, List<PeerAddress>) -> Unit)? = null,
     viewModel: DevicesViewModel = koinViewModel(),
     belowDevices: @Composable ColumnScope.() -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val askForLocalNetwork = rememberLocalNetworkPermission(viewModel::onLocalNetworkAnswer)
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.devices_title))
         DeviceList(state, onSendTo, onRemove = viewModel::onRemove, onRetry = viewModel::onRetry)
+        ((state as? DevicesUiState.Paired)?.search as? Search.NotAllowed)?.let {
+            if (it.isRefused) ErrorMessage(stringResource(Res.string.search_refused))
+            SecondaryButton(stringResource(Res.string.find_laptops), askForLocalNetwork)
+        }
         belowDevices()
     }
     (state as? DevicesUiState.Paired)?.toRemove?.let {
@@ -74,7 +84,7 @@ fun DevicesScreen(
 @Composable
 private fun DeviceList(
     state: DevicesUiState,
-    onSendTo: ((PairedDevice) -> Unit)?,
+    onSendTo: ((PairedDevice, List<PeerAddress>) -> Unit)?,
     onRemove: (PairedDevice) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -87,20 +97,32 @@ private fun DeviceList(
         }
         is DevicesUiState.Paired -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
             // By key and not by name, because two devices can have the same name.
-            state.devices.forEach { device -> key(device.key) { DeviceRow(device, onSendTo, onRemove) } }
+            state.devices.forEach { device ->
+                key(device.key) {
+                    // Without an address, only the other device can connect.
+                    val addresses = state.addressesOf(device)
+                    val sendTo = onSendTo?.takeIf { addresses.isNotEmpty() }
+                    DeviceRow(device, state.isNearby(device), sendTo?.let { { it(device, addresses) } }, onRemove)
+                }
+            }
             if (state.hasRemoveFailed) ErrorMessage(stringResource(Res.string.remove_failed))
         }
     }
 }
 
 @Composable
-private fun DeviceRow(device: PairedDevice, onSendTo: ((PairedDevice) -> Unit)?, onRemove: (PairedDevice) -> Unit) {
+private fun DeviceRow(
+    device: PairedDevice,
+    isNearby: Boolean,
+    onSend: (() -> Unit)?,
+    onRemove: (PairedDevice) -> Unit,
+) {
     // Merged, so a screen reader reads the whole row at once. The remove button stays separate.
     val modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
-    // Without an address, only the other device can connect.
-    if (onSendTo != null && device.address != null) {
-        Card(onClick = { onSendTo(device) }, modifier = modifier) {
-            DeviceInfo(device, action = stringResource(Res.string.tap_to_send), onRemove)
+    if (onSend != null) {
+        Card(onClick = onSend, modifier = modifier) {
+            val action = if (isNearby) Res.string.tap_to_send_nearby else Res.string.tap_to_send
+            DeviceInfo(device, action = stringResource(action), onRemove)
         }
     } else {
         Card(modifier) { DeviceInfo(device, action = null, onRemove) }

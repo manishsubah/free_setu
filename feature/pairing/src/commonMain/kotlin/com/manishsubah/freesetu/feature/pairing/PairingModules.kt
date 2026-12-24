@@ -1,6 +1,6 @@
 package com.manishsubah.freesetu.feature.pairing
 
-import com.manishsubah.freesetu.feature.pairing.match.EnterAddressViewModel
+import com.manishsubah.freesetu.feature.pairing.match.ChooseLaptopViewModel
 import com.manishsubah.freesetu.feature.pairing.match.ShowAddressViewModel
 import com.manishsubah.freesetu.feature.pairing.scan.CodeScanner
 import com.manishsubah.freesetu.feature.pairing.scan.ScanCodeViewModel
@@ -17,5 +17,5 @@ val pairingHostModule = module {
 /** For devices that connect to a laptop. The app must also provide a PairingGuest, a MatchingGuest and a [CodeScanner]. */
 val pairingGuestModule = module {
     viewModelOf(::ScanCodeViewModel)
-    viewModelOf(::EnterAddressViewModel)
+    viewModelOf(::ChooseLaptopViewModel)
 }

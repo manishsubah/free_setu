@@ -32,8 +32,8 @@ import kotlinx.coroutines.test.setMain
 @OptIn(ExperimentalCoroutinesApi::class)
 class SendViewModelTest {
 
-    private val office = SendTarget("Office Mac", PeerAddress("192.168.1.5", 48620), KeyFingerprint("a".repeat(64)))
-    private val home = SendTarget("Home PC", PeerAddress("192.168.1.6", 48620), KeyFingerprint("b".repeat(64)))
+    private val office = SendTarget("Office Mac", listOf(PeerAddress("192.168.1.5", 48620)), KeyFingerprint("a".repeat(64)))
+    private val home = SendTarget("Home PC", listOf(PeerAddress("192.168.1.6", 48620)), KeyFingerprint("b".repeat(64)))
     private val unreachable = SendOutcome.NotConnected(ConnectOutcome.Unreachable)
 
     private val sender = FakeSender()
@@ -55,7 +55,7 @@ class SendViewModelTest {
         val files = List(3) { file }
         viewModel.onFilesPicked(files)
         assertEquals(SendStep.OpeningFiles, step())
-        assertEquals(listOf(Sent(office.address, office.key, files)), sender.sent)
+        assertEquals(listOf(Sent(office.addresses, office.key, files)), sender.sent)
 
         sender.report(SendEvent.WaitingForAnswer(listOf("a.txt")))
         assertEquals(SendStep.WaitingForAnswer(listOf("a.txt")), step())
@@ -114,7 +114,7 @@ class SendViewModelTest {
         assertEquals(SendStep.Ready(unreachable), step())
 
         viewModel.onTryAgain()
-        val sent = Sent(office.address, office.key, listOf(file))
+        val sent = Sent(office.addresses, office.key, listOf(file))
         assertEquals(listOf(sent, sent), sender.sent)
     }
 
@@ -193,7 +193,7 @@ class SendViewModelTest {
 
     private fun step() = viewModel.state.value.step
 
-    private data class Sent(val address: PeerAddress, val key: KeyFingerprint, val files: List<FileSource>)
+    private data class Sent(val addresses: List<PeerAddress>, val key: KeyFingerprint, val files: List<FileSource>)
 
     private class FakePairedDevices : PairedDevices {
         private val lists = Channel<List<PairedDevice>>(Channel.UNLIMITED)
@@ -205,7 +205,7 @@ class SendViewModelTest {
         override suspend fun remove(key: KeyFingerprint) = error("Sending never removes a device")
 
         fun send(vararg laptops: SendTarget) {
-            lists.trySend(laptops.map { PairedDevice(it.key, it.name, DeviceKind.Laptop, it.address) })
+            lists.trySend(laptops.map { PairedDevice(it.key, it.name, DeviceKind.Laptop, it.addresses.first()) })
         }
 
         fun fail() {
@@ -222,8 +222,8 @@ class SendViewModelTest {
             events.trySend(event)
         }
 
-        override fun send(address: PeerAddress, trustedPeer: KeyFingerprint, files: List<FileSource>): Flow<SendEvent> {
-            sent += Sent(address, trustedPeer, files)
+        override fun send(addresses: List<PeerAddress>, trustedPeer: KeyFingerprint, files: List<FileSource>): Flow<SendEvent> {
+            sent += Sent(addresses, trustedPeer, files)
             return events.receiveAsFlow()
                 .transformWhile {
                     emit(it)

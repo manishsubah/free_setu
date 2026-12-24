@@ -73,6 +73,7 @@ class TlsMatchingGuest(
         isSameCode: suspend (MatchingQuestion) -> Boolean,
     ): PairingMessage {
         val hasConfirmed = AtomicBoolean(false)
+        val hasRefused = AtomicBoolean(false)
         connection.setIdleTimeout(PAIRING_DECISION_TIMEOUT + 10.seconds)
         val answer = merge(
             flow {
@@ -81,11 +82,19 @@ class TlsMatchingGuest(
                     connection.send(MatchConfirmed)
                 } else {
                     val no = PairRefused(PairRefusal.Declined)
+                    hasRefused.set(true)
                     connection.sendIfConnected(no)
                     emit(no)
                 }
             },
-            flow { emit(connection.awaitPairingMessage(ioDispatcher)) },
+            flow {
+                try {
+                    emit(connection.awaitPairingMessage(ioDispatcher))
+                } catch (e: IOException) {
+                    // The laptop hangs up after our no. That can arrive here before the no itself.
+                    if (!hasRefused.get()) throw e
+                }
+            },
         ).first()
         // The laptop cannot decide for the user of this device.
         if (answer is PairAccepted && !hasConfirmed.get()) throw IOException("The laptop did not wait")

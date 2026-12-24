@@ -2,7 +2,7 @@ package com.manishsubah.freesetu.di
 
 import com.manishsubah.freesetu.DeviceRole
 import com.manishsubah.freesetu.feature.devices.DevicesViewModel
-import com.manishsubah.freesetu.feature.pairing.match.EnterAddressViewModel
+import com.manishsubah.freesetu.feature.pairing.match.ChooseLaptopViewModel
 import com.manishsubah.freesetu.feature.pairing.scan.ScanCodeViewModel
 import com.manishsubah.freesetu.feature.settings.SettingsViewModel
 import com.manishsubah.freesetu.feature.transfer.FilePicker
@@ -35,7 +35,7 @@ class DependenciesTest {
         assertEquals(DeviceRole.Sends, koin.get<DeviceRole>())
         koin.get<SendViewModel>()
         koin.get<ScanCodeViewModel>()
-        koin.get<EnterAddressViewModel>()
+        koin.get<ChooseLaptopViewModel>()
         koin.get<FilePicker>()
         koin.get<DevicesViewModel>()
         koin.get<SettingsViewModel>()

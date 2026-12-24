@@ -11,9 +11,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
+import com.manishsubah.freesetu.core.network.discovery.AnnouncedService
+import com.manishsubah.freesetu.core.network.discovery.ServiceAnnouncer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +36,7 @@ class TlsPeerTest {
         val savedOnLaptop = MutableStateFlow(emptySet<KeyFingerprint>())
         val events = Channel<ListenerEvent>(Channel.UNLIMITED)
         val listening = launch {
-            TlsPeerListener(Dispatchers.IO, NoSink, port = 0) { laptop }
+            TlsPeerListener(Dispatchers.IO, NoSink, announcer, freeLoopbackPort()) { laptop }
                 .listen(savedOnLaptop) { false }.collect(events::send)
         }
         val address = PeerAddress("127.0.0.1", assertIs<ListenerEvent.Ready>(events.receive()).port)
@@ -57,11 +61,59 @@ class TlsPeerTest {
         ServerSocket(0).use { busy ->
             val events = Channel<ListenerEvent>(Channel.UNLIMITED)
             val listening = launch {
-                TlsPeerListener(Dispatchers.IO, NoSink, busy.localPort) { laptop }
+                TlsPeerListener(Dispatchers.IO, NoSink, announcer, busy.localPort) { laptop }
                     .listen(MutableStateFlow(emptySet()), shouldAccept = { false }).collect(events::send)
             }
             assertNotEquals(busy.localPort, assertIs<ListenerEvent.Ready>(events.receive()).port)
             listening.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun announcesItselfOnEveryNetworkItJoins() = socketTest {
+        val addresses = MutableStateFlow(listOf("192.168.1.5"))
+        val events = Channel<ListenerEvent>(Channel.UNLIMITED)
+        val listening = launch {
+            TlsPeerListener(Dispatchers.IO, NoSink, announcer, freeLoopbackPort(), watchAddresses = { addresses }) { laptop }
+                .listen(MutableStateFlow(emptySet()), shouldAccept = { false }).collect(events::send)
+        }
+        val port = assertIs<ListenerEvent.Ready>(events.receive()).port
+        assertEquals(ListenerEvent.NetworkChanged(isOnNetwork = true), events.receive())
+        val first = announcer.started.receive()
+        assertEquals(listOf("192.168.1.5"), first.addresses)
+        assertEquals(port, first.service.port)
+
+        addresses.value = emptyList()
+        assertEquals(first, announcer.stopped.receive())
+        assertEquals(ListenerEvent.NetworkChanged(isOnNetwork = false), events.receive())
+
+        addresses.value = listOf("10.0.0.7")
+        assertEquals(ListenerEvent.NetworkChanged(isOnNetwork = true), events.receive())
+        val second = announcer.started.receive()
+        assertEquals(listOf("10.0.0.7"), second.addresses)
+        // Otherwise somebody who has seen both networks would know that this is the same device.
+        assertNotEquals(first.service.name, second.service.name)
+        assertNotEquals(first.service.properties, second.service.properties)
+
+        listening.cancelAndJoin()
+        assertEquals(second, announcer.stopped.receive())
+        assertNull(announcer.started.tryReceive().getOrNull())
+    }
+
+    private data class Announcement(val service: AnnouncedService, val addresses: List<String>)
+
+    private val announcer = object : ServiceAnnouncer {
+        val started = Channel<Announcement>(Channel.UNLIMITED)
+        val stopped = Channel<Announcement>(Channel.UNLIMITED)
+
+        override suspend fun announce(service: AnnouncedService, addresses: List<String>) {
+            val announcement = Announcement(service, addresses)
+            started.trySend(announcement)
+            try {
+                awaitCancellation()
+            } finally {
+                stopped.trySend(announcement)
+            }
         }
     }
 

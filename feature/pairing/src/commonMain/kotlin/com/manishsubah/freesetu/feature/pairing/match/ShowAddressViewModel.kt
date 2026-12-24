@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.update
 
 sealed interface ShowAddressUiState {
     data object Preparing : ShowAddressUiState
-    data class WaitingForPhone(val addresses: List<PeerAddress>) : ShowAddressUiState
+    data class WaitingForPhone(val ownName: String, val addresses: List<PeerAddress>) : ShowAddressUiState
 
     /** Both devices show a code now, and the user must compare them. */
     data class Comparing(val question: MatchingQuestion) : ShowAddressUiState
@@ -71,7 +71,7 @@ class ShowAddressViewModel(
     }
 
     private fun stateFor(event: MatchingEvent): ShowAddressUiState = when (event) {
-        is MatchingEvent.Ready -> ShowAddressUiState.WaitingForPhone(event.addresses)
+        is MatchingEvent.Ready -> ShowAddressUiState.WaitingForPhone(event.ownName.value, event.addresses)
         is MatchingEvent.Ended -> when (val result = event.result) {
             is PairingEvent.Paired -> ShowAddressUiState.Paired(result.device.name)
             PairingEvent.Declined -> ShowAddressUiState.Declined

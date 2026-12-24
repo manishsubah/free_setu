@@ -19,7 +19,7 @@ data object DevicesRoute : Route
 data object ScanCodeRoute : Route
 
 @Serializable
-data object EnterAddressRoute : Route
+data object ChooseLaptopRoute : Route
 
 /** [receivingPort] is where this laptop receives files. */
 @Serializable

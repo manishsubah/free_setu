@@ -17,6 +17,7 @@ import com.manishsubah.freesetu.core.network.tls.DeviceIdentity
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.network.tls.TlsClient
 import com.manishsubah.freesetu.core.network.tls.TlsPeerConnector
+import com.manishsubah.freesetu.core.network.tls.freeLoopbackPort
 import com.manishsubah.freesetu.core.network.tls.greetAsClient
 import com.manishsubah.freesetu.core.network.tls.newTestIdentity
 import com.manishsubah.freesetu.core.protocol.Commitment
@@ -281,7 +282,8 @@ class PairingTest {
 
     private fun host(limits: PairingLimits = PairingLimits(), addresses: List<String> = listOf("127.0.0.1")) =
         TlsPairingHost(
-            Dispatchers.IO, savedByLaptop, { OwnDevice(name("Office Mac"), DeviceKind.Laptop) }, limits, { addresses },
+            Dispatchers.IO, savedByLaptop, { OwnDevice(name("Office Mac"), DeviceKind.Laptop) }, freeLoopbackPort(), limits,
+            { addresses },
         ) { laptop }
 
     private fun guest(identity: DeviceIdentity = phone) = TlsPairingGuest(

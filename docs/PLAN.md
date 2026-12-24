@@ -1,6 +1,6 @@
 # Project plan
 
-**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is built, and its step 3 is waiting for review.**
+**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is done. Phase 6 is built and waiting for review and the test on a real phone.**
 
 Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
 
@@ -107,7 +107,11 @@ TLS uses Java's built-in `SSLSocket` on both platforms, so it needs no library. 
 On first start, each device creates a private key and a self-signed certificate. On Android the key is in Android Keystore. On desktop it is in a protected key file in the user's app folder. The **SHA-256 of the public key** is the device's real identity. Names and network announcements can be faked, so they are never trusted.
 
 ### Discovery
-Each device announces a service on the Wi-Fi with a name, a port and a protocol version. This only helps devices find each other. It never proves who they are.
+Each device that can receive announces a service with mDNS (`_freesetu._tcp`): a random name, its port, a format version, a random salt, and an id. The id is a hash of the salt and its key, so a paired device can recognize it, and others on the network cannot follow it.
+
+While its screen for matching codes is open, a laptop also announces `_freesetu-pair._tcp` with its name, so a new phone can show it in a list. This stops when a phone starts pairing.
+
+This only helps devices find each other. It never proves who they are.
 
 ### Pairing by QR code
 1. The laptop shows a QR code with its address, its full key fingerprint, and a random one-time token that expires after 2 minutes.
@@ -119,7 +123,7 @@ Each device announces a service on the Wi-Fi with a name, a port and a protocol 
 
 ### Pairing by matching code
 Used for two laptops, or when a phone can't scan.
-1. On the laptop, the user presses "Can't scan?" below the QR code. The QR code stops working, so only one way to pair is open. The laptop opens port 48621, only while its screen for matching codes is open. The phone connects with TLS 1.3 to the address that the user typed. This connection can only pair.
+1. On the laptop, the user presses "Can't scan?" below the QR code. The QR code stops working, so only one way to pair is open. The laptop opens port 48621, only while its screen for matching codes is open. The phone connects with TLS 1.3 to the laptop that the user chose from the list, or to an address that the user typed. This connection can only pair.
 2. Device A sends a commitment: a hash of its random number and both keys.
 3. Device B sends its own random number.
 4. A reveals its number, and B checks it against the commitment.
@@ -229,7 +233,7 @@ Each phase ends with something to run, a learning note, interview questions and 
 - Test: a simulated attacker gets a different code. A removed device can't connect.
 
 **Phase 6: Automatic discovery**
-- Build: NsdManager on Android and JmDNS on desktop, behind one interface.
+- Build, in three steps: (1) the laptop announces itself with JmDNS, (2) the phone finds paired laptops with NsdManager, (3) pairing without typing an address. Announcing on Android and searching on desktop come in Phase 7, when they are needed.
 - Learn: mDNS, `callbackFlow`, permissions, interface versus `expect`/`actual`.
 - Test: devices appear and disappear by themselves. Refusing the permission shows clear help.
 

@@ -17,6 +17,7 @@ import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.network.tls.TlsClient
 import com.manishsubah.freesetu.core.network.tls.TlsPeerConnector
 import com.manishsubah.freesetu.core.network.tls.TlsServer
+import com.manishsubah.freesetu.core.network.tls.freeLoopbackPort
 import com.manishsubah.freesetu.core.network.tls.greetAsClient
 import com.manishsubah.freesetu.core.network.tls.greetAsServer
 import com.manishsubah.freesetu.core.network.tls.newTestIdentity
@@ -48,6 +49,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -66,6 +68,7 @@ class MatchingTest {
     private val questionsOnLaptop = ConcurrentLinkedQueue<MatchingQuestion>()
     private val questionsOnPhone = ConcurrentLinkedQueue<MatchingQuestion>()
     private val events = Channel<MatchingEvent>(Channel.UNLIMITED)
+    private val announcer = MemoryAnnouncer()
 
     // Normal use
 
@@ -119,6 +122,47 @@ class MatchingTest {
         }
         assertIs<PairingOutcome.Paired>(guest().pair(address))
         assertIs<PairingEvent.Paired>(result())
+    }
+
+    // The list on the phone
+
+    @Test
+    fun thePhoneCanFindTheLaptopOnlyWhileItWaits() = matchingTest {
+        val address = waitForGuest(PairingLimits(codeLifetime = 1.seconds))
+        val service = announcer.started.await()
+        assertEquals("_freesetu-pair._tcp", service.type)
+        assertEquals(address.port, service.port)
+        assertEquals("Office Mac", service.properties["name"])
+        assertEquals(listOf(address.host), announcer.addresses)
+
+        assertEquals(PairingEvent.Expired, result())
+        announcer.current.first { it == null }
+    }
+
+    /** There is only one try, so for all other phones it would fail. */
+    @Test
+    fun theLaptopLeavesTheListWhenAPhoneHasStarted() = matchingTest {
+        val asked = CompletableDeferred<Unit>()
+        val address = waitForGuest { asked.complete(Unit); awaitCancellation() }
+        announcer.started.await()
+        val pairing = launch { guest().pair(address) }
+        asked.await()
+        announcer.current.first { it == null }
+        pairing.cancelAndJoin()
+    }
+
+    /** Taking an announcement back can take seconds, and the user should not wait for that. */
+    @Test
+    fun theResultDoesNotWaitForTheAnnouncer() = matchingTest {
+        announcer.goodbye = CompletableDeferred()
+        val address = waitForGuest()
+        announcer.started.await()
+        try {
+            assertIs<PairingOutcome.Paired>(guest().pair(address))
+            assertIs<PairingEvent.Paired>(result())
+        } finally {
+            announcer.goodbye.complete(Unit)
+        }
     }
 
     // Both users must agree
@@ -340,11 +384,11 @@ class MatchingTest {
     private fun host(
         limits: PairingLimits = PairingLimits(),
         addresses: List<String> = listOf("127.0.0.1"),
-        port: Int = 0,
+        port: Int = freeLoopbackPort(),
         identity: DeviceIdentity = laptop,
         saved: MemoryDevices = savedByLaptop,
     ) = TlsMatchingHost(
-        Dispatchers.IO, saved, { OwnDevice(name("Office Mac"), DeviceKind.Laptop) }, port, limits, { addresses },
+        Dispatchers.IO, saved, announcer, { OwnDevice(name("Office Mac"), DeviceKind.Laptop) }, port, limits, { addresses },
     ) { identity }
 
     private lateinit var scope: CoroutineScope
@@ -352,7 +396,7 @@ class MatchingTest {
     /** Waits in the background, and returns the address that the laptop shows. */
     private suspend fun waitForGuest(
         limits: PairingLimits = PairingLimits(),
-        port: Int = 0,
+        port: Int = freeLoopbackPort(),
         isSameCode: suspend (MatchingQuestion) -> Boolean = { true },
     ): PeerAddress {
         scope.launch {

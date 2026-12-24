@@ -48,6 +48,7 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.bouncycastle.pkix)
+            implementation(libs.jmdns)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
