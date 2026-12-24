@@ -6,7 +6,6 @@ import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.PairedDevice
 import com.manishsubah.freesetu.core.domain.PairedDevices
-import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.PeerListener
 import com.manishsubah.freesetu.core.domain.ReceiveFailure
 import com.manishsubah.freesetu.core.domain.ReceivedFile
@@ -26,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -35,7 +35,6 @@ import kotlinx.coroutines.test.setMain
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReceiveViewModelTest {
 
-    private val laptopKey = KeyFingerprint("a".repeat(64))
     private val phoneKey = KeyFingerprint("b".repeat(64))
     private val strangerKey = KeyFingerprint("c".repeat(64))
     private val listener = FakeListener()
@@ -48,25 +47,7 @@ class ReceiveViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun trustsAPhoneOnlyAfterTheUserAllowsIt() {
-        val viewModel = listeningViewModel()
-        assertFalse(listener.isTrusted(phoneKey))
-
-        listener.send(ListenerEvent.Refused(phoneKey))
-        assertEquals(phoneKey, viewModel.listening().keyToCheck)
-        assertFalse(listener.isTrusted(phoneKey))
-
-        viewModel.onAllow(phoneKey)
-        assertNull(viewModel.listening().keyToCheck)
-        assertTrue(listener.isTrusted(phoneKey))
-        assertFalse(listener.isTrusted(strangerKey))
-
-        listener.send(ListenerEvent.Connected(phoneKey))
-        assertTrue(viewModel.listening().isPhoneConnected)
-    }
-
-    @Test
-    fun trustsPairedPhonesWithoutAsking() {
+    fun trustsOnlyPairedPhones() {
         listeningViewModel(setOf(phoneKey))
         assertTrue(listener.isTrusted(phoneKey))
         assertFalse(listener.isTrusted(strangerKey))
@@ -82,7 +63,7 @@ class ReceiveViewModelTest {
         assertFalse(listener.isTrusted(phoneKey))
     }
 
-    /** Otherwise a paired phone that connects at once would be treated as a stranger. */
+    /** Otherwise a paired phone that connects at once would be refused. */
     @Test
     fun doesNotListenBeforeThePairedDevicesAreKnown() {
         ReceiveViewModel(listener, pairedDevices)
@@ -91,16 +72,11 @@ class ReceiveViewModelTest {
         assertTrue(listener.isListening)
     }
 
-    /** Fails closed: nobody is trusted, but the user can still compare keys. */
     @Test
     fun trustsNobodyWhenTheListCannotBeRead() {
-        val viewModel = listeningViewModel(setOf(phoneKey))
+        listeningViewModel(setOf(phoneKey))
         pairedDevices.fail()
         assertFalse(listener.isTrusted(phoneKey))
-
-        listener.send(ListenerEvent.Refused(phoneKey))
-        viewModel.onAllow(phoneKey)
-        assertTrue(listener.isTrusted(phoneKey))
     }
 
     @Test
@@ -108,23 +84,6 @@ class ReceiveViewModelTest {
         ReceiveViewModel(listener, pairedDevices)
         pairedDevices.fail()
         assertTrue(listener.isListening)
-        assertFalse(listener.isTrusted(phoneKey))
-    }
-
-    @Test
-    fun aStrangerCannotReplaceTheKeyOnScreen() {
-        val viewModel = listeningViewModel()
-        listener.send(ListenerEvent.Refused(phoneKey))
-        listener.send(ListenerEvent.Refused(strangerKey))
-        assertEquals(phoneKey, viewModel.listening().keyToCheck)
-    }
-
-    @Test
-    fun aRefusedPhoneStaysUntrusted() {
-        val viewModel = listeningViewModel()
-        listener.send(ListenerEvent.Refused(phoneKey))
-        viewModel.onRefuse()
-        assertNull(viewModel.listening().keyToCheck)
         assertFalse(listener.isTrusted(phoneKey))
     }
 
@@ -185,23 +144,25 @@ class ReceiveViewModelTest {
 
     private fun listeningViewModel(paired: Set<KeyFingerprint> = emptySet()) = ReceiveViewModel(listener, pairedDevices).also {
         pairedDevices.send(paired)
-        listener.send(ListenerEvent.Ready(laptopKey, 48620, listOf(PeerAddress("192.168.1.5", 48620))))
+        listener.send(ListenerEvent.Ready(port = 48620, isOnNetwork = true))
     }
 
     private fun ReceiveViewModel.listening() = assertIs<ReceiveUiState.Listening>(state.value)
 
     private class FakeListener : PeerListener {
         private val events = Channel<ListenerEvent>(Channel.UNLIMITED)
-        lateinit var isTrusted: (KeyFingerprint) -> Boolean
-        val isListening get() = ::isTrusted.isInitialized
+        private lateinit var trustedKeys: StateFlow<Set<KeyFingerprint>>
+        val isListening get() = ::trustedKeys.isInitialized
+
+        fun isTrusted(key: KeyFingerprint) = key in trustedKeys.value
 
         lateinit var shouldAccept: suspend (List<FileOffer>) -> Boolean
 
         override fun listen(
-            isTrusted: (KeyFingerprint) -> Boolean,
+            trustedKeys: StateFlow<Set<KeyFingerprint>>,
             shouldAccept: suspend (List<FileOffer>) -> Boolean,
         ): Flow<ListenerEvent> {
-            this.isTrusted = isTrusted
+            this.trustedKeys = trustedKeys
             this.shouldAccept = shouldAccept
             return events.receiveAsFlow()
         }
@@ -221,6 +182,8 @@ class ReceiveViewModelTest {
         override fun all(): Flow<List<PairedDevice>> = lists.receiveAsFlow()
 
         override suspend fun save(device: PairedDevice) = error("Receiving files never pairs a device")
+
+        override suspend fun remove(key: KeyFingerprint) = error("Receiving files never removes a device")
 
         fun send(keys: Set<KeyFingerprint> = emptySet()) {
             lists.trySend(keys.map { PairedDevice(it, "Phone", DeviceKind.Phone) })

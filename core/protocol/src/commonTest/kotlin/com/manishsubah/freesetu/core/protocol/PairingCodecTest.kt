@@ -14,10 +14,15 @@ class PairingCodecTest {
     private val token = "0123456789abcdef".repeat(2)
     private val name = checkNotNull(DeviceName.from("Pixel 10"))
     private val request = PairRequest(PairingToken(token), name, DeviceKind.Phone)
+    private val hash = "0123456789abcdef".repeat(4)
+    private val matchOffer = MatchOffer(Commitment(hash), name, DeviceKind.Phone)
+    private val matchNumber = MatchNumber(MatchingNumber(hash), name, DeviceKind.Laptop)
+    private val matchReveal = MatchReveal(MatchingNumber(hash))
 
     @Test
     fun messagesArriveUnchanged() {
-        val messages = PairRefusal.entries.map(::PairRefused) + request + PairAccepted(name, DeviceKind.Laptop, 48620)
+        val messages = PairRefusal.entries.map(::PairRefused) + request + PairAccepted(name, DeviceKind.Laptop, 48620) +
+            matchOffer + matchNumber + matchReveal + MatchConfirmed
         messages.forEach { assertEquals(it, decode(PairingCodec.encode(it))) }
     }
 
@@ -27,12 +32,19 @@ class PairingCodecTest {
         assertEquals("""{"token":"$token","name":"Pixel 10","kind":"phone"}""", json(request))
         assertEquals("""{"name":"Pixel 10","kind":"laptop","port":5}""", json(PairAccepted(name, DeviceKind.Laptop, 5)))
         assertEquals("""{"reason":"code_not_valid"}""", json(PairRefused(PairRefusal.CodeNotValid)))
+        assertEquals("""{"commitment":"$hash","name":"Pixel 10","kind":"phone"}""", json(matchOffer))
+        assertEquals("""{"number":"$hash","name":"Pixel 10","kind":"laptop"}""", json(matchNumber))
+        assertEquals("""{"number":"$hash"}""", json(matchReveal))
+        assertEquals("{}", json(MatchConfirmed))
     }
 
     /** A connection for pairing is open to every device, so it must not understand files at all. */
     @Test
     fun pairingAndFilesNeverMix() {
-        val pairing = setOf(FrameType.PairRequest, FrameType.PairAccepted, FrameType.PairRefused)
+        val pairing = setOf(
+            FrameType.PairRequest, FrameType.PairAccepted, FrameType.PairRefused,
+            FrameType.MatchOffer, FrameType.MatchNumber, FrameType.MatchReveal, FrameType.MatchConfirmed,
+        )
         (FrameType.entries - pairing).forEach { type ->
             assertFailsWith<ProtocolException>("$type while pairing") { decode(rawFrame(type, "{}")) }
         }
@@ -61,6 +73,13 @@ class PairingCodecTest {
                 "[]", "null", "{",
             ),
             FrameType.PairAccepted to listOf(0, -1, 65536).map { """{"name":"a","kind":"laptop","port":$it}""" },
+            FrameType.MatchOffer to listOf(
+                """{"commitment":"${hash}0","name":"a","kind":"phone"}""",
+                """{"commitment":"$hash","name":"\n","kind":"phone"}""",
+            ),
+            FrameType.MatchNumber to listOf("""{"number":"${"G".repeat(64)}","name":"a","kind":"laptop"}"""),
+            FrameType.MatchReveal to listOf("""{"number":""}""", "{}"),
+            FrameType.MatchConfirmed to listOf("""{"code":"482913"}""", "[]"),
             FrameType.PairRefused to listOf("""{"reason":"other"}""", "{}"),
         ).forEach { (type, payloads) ->
             payloads.forEach { payload ->

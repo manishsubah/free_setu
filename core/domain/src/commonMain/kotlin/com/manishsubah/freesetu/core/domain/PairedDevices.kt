@@ -13,6 +13,13 @@ interface PairedDevices {
      * Returns false when it could not be saved.
      */
     suspend fun save(device: PairedDevice): Boolean
+
+    /**
+     * Forgets the device, so it can no longer connect. The other device is not told, because it may be switched off.
+     *
+     * Returns false when the change could not be saved.
+     */
+    suspend fun remove(key: KeyFingerprint): Boolean
 }
 
 /**

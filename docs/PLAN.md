@@ -1,6 +1,6 @@
 # Project plan
 
-**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4: steps 1 to 3 are done, step 4 is built and waiting for review.**
+**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is built, and its step 3 is waiting for review.**
 
 Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
 
@@ -119,14 +119,14 @@ Each device announces a service on the Wi-Fi with a name, a port and a protocol 
 
 ### Pairing by matching code
 Used for two laptops, or when a phone can't scan.
-1. The devices connect with TLS 1.3 on a connection that can only pair.
+1. On the laptop, the user presses "Can't scan?" below the QR code. The QR code stops working, so only one way to pair is open. The laptop opens port 48621, only while its screen for matching codes is open. The phone connects with TLS 1.3 to the address that the user typed. This connection can only pair.
 2. Device A sends a commitment: a hash of its random number and both keys.
 3. Device B sends its own random number.
 4. A reveals its number, and B checks it against the commitment.
 5. Both calculate a 6-digit code from both keys and both numbers.
 6. The user checks that the codes match and confirms on **both** devices.
 
-The commitment stops an attacker from trying numbers until the codes match. Bluetooth numeric comparison uses the same idea.
+The commitment stops an attacker from trying numbers until the codes match. For the same reason, the first device that starts uses up the attempt, even if it leaves. Bluetooth numeric comparison uses the same idea.
 
 ### Transfer
 ```mermaid

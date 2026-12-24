@@ -7,4 +7,10 @@
     <string name="kind_phone">Phone</string>
     <string name="kind_laptop">Laptop</string>
     <string name="tap_to_send">Laptop. Tap to send files.</string>
+    <string name="remove_device">Remove %1$s</string>
+    <string name="remove_question">Remove %1$s?</string>
+    <string name="remove_help">If a transfer with this device is running, it stops. To use the device again, you must pair again.</string>
+    <string name="remove">Remove</string>
+    <string name="keep">Keep</string>
+    <string name="remove_failed">The device could not be removed. Try again.</string>
 </resources>

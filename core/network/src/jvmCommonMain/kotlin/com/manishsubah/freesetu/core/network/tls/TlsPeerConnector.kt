@@ -3,25 +3,31 @@ package com.manishsubah.freesetu.core.network.tls
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.PeerAddress
-import com.manishsubah.freesetu.core.domain.PeerConnector
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.IOException
 import java.net.InetSocketAddress
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
+/** Connects from this device to another one. */
 class TlsPeerConnector(
     private val ioDispatcher: CoroutineDispatcher,
     loadIdentity: () -> DeviceIdentity,
-) : PeerConnector {
+) {
 
     private val identity by lazy(loadIdentity)
 
-    override suspend fun ownKey(): KeyFingerprint = withContext(ioDispatcher) { identity.fingerprint }
+    suspend fun ownKey(): KeyFingerprint = withContext(ioDispatcher) { identity.fingerprint }
 
-    override suspend fun connect(address: PeerAddress, trustedPeer: KeyFingerprint?): ConnectOutcome =
+    /**
+     * Connects only if the other device has [trustedPeer]'s key, then hangs up.
+     *
+     * Pass null when its key is not known yet. That never connects, and returns [ConnectOutcome.UntrustedPeer]
+     * with the key.
+     */
+    suspend fun connect(address: PeerAddress, trustedPeer: KeyFingerprint?): ConnectOutcome =
         withPeer(address, trustedPeer, onProblem = { it }) { ConnectOutcome.Connected(it.peer) }
 
     /**

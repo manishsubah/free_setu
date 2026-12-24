@@ -10,11 +10,12 @@ import androidx.compose.ui.window.Dialog
 /**
  * A question on top of every screen.
  *
- * Only the buttons inside close it. A click next to it could be an accident, and must not count as an answer.
+ * Normally only the buttons inside close it. A click next to it could be an accident, and must not count as an answer.
+ * Set [onDismiss] when closing the question changes nothing.
  */
 @Composable
-fun QuestionDialog(content: @Composable ColumnScope.() -> Unit) {
-    Dialog(onDismissRequest = {}) {
+fun QuestionDialog(onDismiss: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
         Panel(modifier = Modifier.verticalScroll(rememberScrollState()), content = content)
     }
 }

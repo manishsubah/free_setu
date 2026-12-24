@@ -30,24 +30,10 @@ import com.manishsubah.freesetu.core.protocol.FrameHeader
 import com.manishsubah.freesetu.core.protocol.MessageCodec
 import com.manishsubah.freesetu.core.protocol.Offer
 import com.manishsubah.freesetu.core.protocol.Side
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.last
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.random.Random
 import kotlin.test.Test
@@ -59,11 +45,28 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class FileTransferTest {
 
     private val tls = TlsFixture()
     private val sink = MemorySink()
+    private val trustedKeys = MutableStateFlow(setOf(tls.phone.fingerprint))
     private val events = Channel<ListenerEvent>(Channel.UNLIMITED)
     private val offers = ConcurrentLinkedQueue<List<FileOffer>>()
 
@@ -300,6 +303,68 @@ class FileTransferTest {
         sink.assertNothingLeft()
     }
 
+    // A device that is removed while it is connected
+
+    @Test
+    fun removingTheSenderStopsItsTransfer() = transferTest {
+        withReceiver { address ->
+            val sending = async { send(address, EndlessFile()) }
+            awaitFirstBytes()
+            trustedKeys.value = emptySet()
+            assertEquals(failed("endless", ReceiveFailure.Interrupted), awaitFailure())
+            assertEquals(notSent("endless", SendProblem.Interrupted), sending.await())
+        }
+        sink.assertNothingLeft()
+    }
+
+    @Test
+    fun removingTheSenderTakesItsQuestionAway() = transferTest {
+        val asked = CompletableDeferred<Unit>()
+        val takenAway = CompletableDeferred<Unit>()
+        val shouldAccept: suspend (List<FileOffer>) -> Boolean = {
+            asked.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                takenAway.complete(Unit)
+            }
+        }
+        withReceiver(shouldAccept = shouldAccept) { address ->
+            val sending = async { send(address, smallFile()) }
+            asked.await()
+            trustedKeys.value = emptySet()
+            withTimeout(3.seconds) {
+                takenAway.await()
+                sending.await()
+            }
+        }
+        assertEquals(0, sink.created)
+    }
+
+    /** It passed the key check earlier, and must not keep that right. */
+    @Test
+    fun aRemovedDeviceThatIsStillConnectedCannotSend() = transferTest {
+        withReceiver { address ->
+            tls.connect(address).use {
+                trustedKeys.value = emptySet()
+                it.setIdleTimeout(3.seconds)
+                assertTrue(it.isClosedByPeer())
+            }
+        }
+        assertTrue(offers.isEmpty())
+    }
+
+    @Test
+    fun removingAnotherDeviceDoesNotStopATransfer() = transferTest {
+        trustedKeys.value += tls.stranger.fingerprint
+        val shouldAccept: suspend (List<FileOffer>) -> Boolean = {
+            trustedKeys.value -= tls.stranger.fingerprint
+            delay(100.milliseconds)
+            true
+        }
+        withReceiver(shouldAccept = shouldAccept) { assertEquals(sent("a.txt"), send(it, smallFile())) }
+    }
+
     // Attacks from a device that is trusted, but sends bad data
 
     @Test
@@ -449,6 +514,8 @@ class FileTransferTest {
 
     private fun SecureConnection.isClosedByPeer() = try {
         input.read() == -1
+    } catch (_: SocketTimeoutException) {
+        false
     } catch (_: IOException) {
         true
     }
@@ -462,6 +529,10 @@ class FileTransferTest {
 
     private fun lastEvent() = generateSequence { events.tryReceive().getOrNull() }.last()
 
+    private suspend fun awaitFirstBytes() {
+        while (true) events.receive().let { if (it is ListenerEvent.Receiving && it.progress.doneBytes > 0) return }
+    }
+
     private suspend fun awaitFailure(): ListenerEvent {
         while (true) events.receive().let { if (it is ListenerEvent.Finished && it.files.any { file -> file.failure != null }) return it }
     }
@@ -471,7 +542,7 @@ class FileTransferTest {
         shouldAccept: suspend (List<FileOffer>) -> Boolean = { true },
         test: suspend (PeerAddress) -> Unit,
     ) {
-        val receiver = FileReceiver(sink, { offers += it; shouldAccept(it) }, { events.send(it) }, decisionTimeout)
+        val receiver = FileReceiver(sink, trustedKeys, { offers += it; shouldAccept(it) }, { events.send(it) }, decisionTimeout)
         tls.withServer(onConnection = { it.greetAsServer(); receiver.receiveFrom(it) }, test = test)
     }
 

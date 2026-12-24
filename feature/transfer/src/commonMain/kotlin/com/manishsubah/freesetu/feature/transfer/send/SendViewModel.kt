@@ -6,6 +6,7 @@ import com.manishsubah.freesetu.core.domain.FileSender
 import com.manishsubah.freesetu.core.domain.FileSource
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.MAX_FILES_PER_TRANSFER
+import com.manishsubah.freesetu.core.domain.PairedDevices
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.SendEvent
 import com.manishsubah.freesetu.core.domain.SendOutcome
@@ -14,6 +15,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -35,13 +39,36 @@ sealed interface SendStep {
     data class Sending(val progress: TransferProgress) : Running
 }
 
-class SendViewModel(private val sender: FileSender) : ViewModel() {
+class SendViewModel(private val sender: FileSender, private val pairedDevices: PairedDevices) : ViewModel() {
 
     private val _state = MutableStateFlow(SendUiState())
     val state: StateFlow<SendUiState> = _state.asStateFlow()
 
     private var lastFiles: List<FileSource> = emptyList()
     private var sending: Job? = null
+
+    init {
+        stopWhenTheLaptopIsRemoved()
+    }
+
+    private fun stopWhenTheLaptopIsRemoved() {
+        var pairedKeys = emptySet<KeyFingerprint>()
+        pairedDevices.all()
+            .onEach { devices ->
+                val keys = devices.map { it.key }.toSet()
+                // Not simply "is missing": a laptop that was paired a moment ago may not be in this list yet.
+                val removed = pairedKeys - keys
+                pairedKeys = keys
+                if (_state.value.target?.key in removed) forgetTarget()
+            }
+            .catch { /* An unreadable list removes nothing. The Devices screen reports the problem. */ }
+            .launchIn(viewModelScope)
+    }
+
+    private fun forgetTarget() {
+        sending?.cancel()
+        _state.value = SendUiState()
+    }
 
     /**
      * Only one transfer runs at a time, so a running one stays on screen until it is over. Its result stays too, but

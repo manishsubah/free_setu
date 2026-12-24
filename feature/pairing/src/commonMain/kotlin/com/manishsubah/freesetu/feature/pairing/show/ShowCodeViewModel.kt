@@ -6,7 +6,7 @@ import com.manishsubah.freesetu.core.domain.PairingEvent
 import com.manishsubah.freesetu.core.domain.PairingHost
 import com.manishsubah.freesetu.core.domain.PairingInvitation
 import com.manishsubah.freesetu.core.domain.PairingRequest
-import kotlinx.coroutines.CompletableDeferred
+import com.manishsubah.freesetu.feature.pairing.UserAnswer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,7 +41,7 @@ class ShowCodeViewModel(
     private val _state = MutableStateFlow<ShowCodeUiState>(ShowCodeUiState.Preparing)
     val state: StateFlow<ShowCodeUiState> = _state.asStateFlow()
 
-    private val answer = MutableStateFlow<CompletableDeferred<Boolean>?>(null)
+    private val answer = UserAnswer()
     private var inviting: Job? = null
 
     init {
@@ -53,23 +53,18 @@ class ShowCodeViewModel(
     fun onAnswer(isAccepted: Boolean) {
         // The question may just have timed out, and then the result must stay on screen.
         _state.update { if (it is ShowCodeUiState.Asking) ShowCodeUiState.Saving else it }
-        answer.value?.complete(isAccepted)
+        answer.give(isAccepted)
     }
 
     private fun invite() {
         inviting?.cancel()
         _state.value = ShowCodeUiState.Preparing
-        inviting = host.invite(receivingPort, ::askUser)
+        inviting = host.invite(receivingPort) { request ->
+            answer.await { _state.value = ShowCodeUiState.Asking(request) }
+        }
             .onEach { _state.value = stateFor(it) }
             .catch { _state.value = ShowCodeUiState.Failed }
             .launchIn(viewModelScope)
-    }
-
-    private suspend fun askUser(request: PairingRequest): Boolean {
-        val asked = CompletableDeferred<Boolean>()
-        answer.value = asked
-        _state.value = ShowCodeUiState.Asking(request)
-        return asked.await()
     }
 
     private fun stateFor(event: PairingEvent): ShowCodeUiState = when (event) {

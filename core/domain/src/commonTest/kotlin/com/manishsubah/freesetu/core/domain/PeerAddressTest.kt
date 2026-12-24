@@ -19,4 +19,13 @@ class PeerAddressTest {
             "1.2.3.4:", "1.2.3.4:0", "1.2.3.4:65536", "1.2.3.4:abc", "1.2.3.4:99999999999", "1.2.3.4:1:2", "::1", "١.2.3.4",
         ).forEach { assertNull(PeerAddress.parse(it), "should refuse '$it'") }
     }
+
+    @Test
+    fun theUsualPortIsNeitherTypedNorShown() {
+        for (address in listOf(PeerAddress("192.168.1.5", 48621), PeerAddress("192.168.1.5", 50000))) {
+            assertEquals(address, PeerAddress.parse(address.toShortText(usualPort = 48621), usualPort = 48621))
+        }
+        assertEquals("192.168.1.5", PeerAddress("192.168.1.5", 48621).toShortText(usualPort = 48621))
+        assertEquals("192.168.1.5:50000", PeerAddress("192.168.1.5", 50000).toShortText(usualPort = 48621))
+    }
 }

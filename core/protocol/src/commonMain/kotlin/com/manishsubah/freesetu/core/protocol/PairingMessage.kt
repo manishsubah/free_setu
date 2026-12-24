@@ -9,8 +9,19 @@ import kotlinx.serialization.Serializable
 /**
  * Everything two devices say to each other while pairing.
  *
+ * With a QR code:
+ *
  *   phone                                laptop
  *   PairRequest                       ->
+ *                                     <- PairAccepted or PairRefused
+ *
+ * With a matching code. The order matters: each side is bound to its number before it sees the other one.
+ *
+ *   MatchOffer, with a hash of number A  ->
+ *                                     <- MatchNumber, with number B
+ *   MatchReveal, with number A        ->
+ *   both users compare the 6 digits
+ *   MatchConfirmed or PairRefused     ->
  *                                     <- PairAccepted or PairRefused
  *
  * This is not a [Message], and has its own codec. So a connection for pairing cannot carry a file, and the

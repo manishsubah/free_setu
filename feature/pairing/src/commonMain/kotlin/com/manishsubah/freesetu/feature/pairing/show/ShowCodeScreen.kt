@@ -21,6 +21,7 @@ import com.manishsubah.freesetu.core.designsystem.component.PanelTitle
 import com.manishsubah.freesetu.core.designsystem.component.PrimaryButton
 import com.manishsubah.freesetu.core.designsystem.component.ScreenColumn
 import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
+import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.core.designsystem.component.SuccessMessage
 import com.manishsubah.freesetu.core.domain.PairingInvitation
 import com.manishsubah.freesetu.core.domain.PairingRequest
@@ -31,6 +32,7 @@ import com.manishsubah.freesetu.feature.pairing.resources.ask_title
 import com.manishsubah.freesetu.feature.pairing.resources.ask_yes
 import com.manishsubah.freesetu.feature.pairing.resources.done
 import com.manishsubah.freesetu.feature.pairing.resources.new_code
+import com.manishsubah.freesetu.feature.pairing.resources.no_camera_on_phone
 import com.manishsubah.freesetu.feature.pairing.resources.paired
 import com.manishsubah.freesetu.feature.pairing.resources.preparing_code
 import com.manishsubah.freesetu.feature.pairing.resources.qr_code
@@ -57,6 +59,7 @@ private val QuietZone = 28.dp
 fun ShowCodeScreen(
     receivingPort: Int,
     onBack: () -> Unit,
+    onShowAddress: () -> Unit,
     viewModel: ShowCodeViewModel = koinViewModel { parametersOf(receivingPort) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,6 +71,7 @@ fun ShowCodeScreen(
                 Text(stringResource(Res.string.show_help), textAlign = TextAlign.Center)
                 QrCode(current.invitation)
                 Text(stringResource(Res.string.show_limits), textAlign = TextAlign.Center)
+                SecondaryButton(stringResource(Res.string.no_camera_on_phone), onShowAddress)
             }
             is ShowCodeUiState.Asking -> PairingQuestion(current.request, viewModel::onAnswer)
             ShowCodeUiState.Saving -> LoadingMessage(stringResource(Res.string.saving))

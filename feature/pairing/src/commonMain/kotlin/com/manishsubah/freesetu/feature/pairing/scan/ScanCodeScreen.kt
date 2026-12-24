@@ -10,10 +10,12 @@ import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
 import com.manishsubah.freesetu.core.designsystem.component.PrimaryButton
 import com.manishsubah.freesetu.core.designsystem.component.ScreenColumn
 import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
+import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.core.designsystem.component.SuccessMessage
 import com.manishsubah.freesetu.core.designsystem.permission.rememberLocalNetworkPermission
 import com.manishsubah.freesetu.feature.pairing.resources.Res
 import com.manishsubah.freesetu.feature.pairing.resources.done
+import com.manishsubah.freesetu.feature.pairing.resources.no_camera
 import com.manishsubah.freesetu.feature.pairing.resources.paired
 import com.manishsubah.freesetu.feature.pairing.resources.permission_needed
 import com.manishsubah.freesetu.feature.pairing.resources.scan
@@ -32,7 +34,11 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
-fun ScanCodeScreen(onBack: () -> Unit, viewModel: ScanCodeViewModel = koinViewModel()) {
+fun ScanCodeScreen(
+    onBack: () -> Unit,
+    onTypeAddress: () -> Unit,
+    viewModel: ScanCodeViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Asked before scanning, so the code cannot expire while the user reads the question.
     val scan = rememberLocalNetworkPermission { isGranted ->
@@ -45,6 +51,7 @@ fun ScanCodeScreen(onBack: () -> Unit, viewModel: ScanCodeViewModel = koinViewMo
             ScanCodeUiState.Ready -> {
                 Text(stringResource(Res.string.scan_help), textAlign = TextAlign.Center)
                 PrimaryButton(stringResource(Res.string.scan), scan)
+                SecondaryButton(stringResource(Res.string.no_camera), onTypeAddress)
             }
             ScanCodeUiState.Scanning -> LoadingMessage(stringResource(Res.string.scanning))
             ScanCodeUiState.Pairing -> LoadingMessage(stringResource(Res.string.waiting_for_laptop))
@@ -55,6 +62,7 @@ fun ScanCodeScreen(onBack: () -> Unit, viewModel: ScanCodeViewModel = koinViewMo
             is ScanCodeUiState.Problem -> {
                 ErrorMessage(problemText(current))
                 PrimaryButton(stringResource(Res.string.scan), scan)
+                SecondaryButton(stringResource(Res.string.no_camera), onTypeAddress)
             }
         }
     }

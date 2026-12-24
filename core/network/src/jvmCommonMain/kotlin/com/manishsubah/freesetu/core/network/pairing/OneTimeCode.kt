@@ -1,12 +1,12 @@
 package com.manishsubah.freesetu.core.network.pairing
 
 import com.manishsubah.freesetu.core.domain.PairingToken
+import com.manishsubah.freesetu.core.network.randomHex
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A secret that opens the door once. Several connections can try at the same moment, and only one can win. */
-internal class OneTimeCode(val token: PairingToken = randomToken()) {
+internal class OneTimeCode(val token: PairingToken = PairingToken(randomHex(PairingToken.BYTES))) {
 
     private val isOpen = AtomicBoolean(true)
 
@@ -19,9 +19,4 @@ internal class OneTimeCode(val token: PairingToken = randomToken()) {
 
     /** Returns false when the code was already used. */
     fun expire(): Boolean = isOpen.compareAndSet(true, false)
-}
-
-private fun randomToken(): PairingToken {
-    val bytes = ByteArray(PairingToken.BYTES).also(SecureRandom()::nextBytes)
-    return PairingToken(bytes.joinToString("") { "%02x".format(it) })
 }

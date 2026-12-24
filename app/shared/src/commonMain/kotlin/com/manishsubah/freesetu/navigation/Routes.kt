@@ -18,12 +18,15 @@ data object DevicesRoute : Route
 @Serializable
 data object ScanCodeRoute : Route
 
+@Serializable
+data object EnterAddressRoute : Route
+
 /** [receivingPort] is where this laptop receives files. */
 @Serializable
 data class ShowCodeRoute(val receivingPort: Int) : Route
 
 @Serializable
-data object ConnectRoute : Route
+data class ShowAddressRoute(val receivingPort: Int) : Route
 
 @Serializable
 data object SendRoute : Route

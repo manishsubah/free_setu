@@ -1,17 +1,20 @@
 package com.manishsubah.freesetu.core.domain
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Waits for other devices to connect to this one. */
 interface PeerListener {
     /**
      * Listens while the flow is collected.
      *
-     * Only devices accepted by [isTrusted] can connect. Nothing is saved until [shouldAccept] returns true.
-     * It is asked about one transfer at a time, with all its files, and is cancelled when the user takes too long.
+     * Only devices in [trustedKeys] can connect. Others are refused without asking the user. When a key leaves the set, its connections close at once.
+     *
+     * Nothing is saved until [shouldAccept] returns true. It is asked about one transfer at a time, with all its
+     * files, and is cancelled when the user takes too long or the device is no longer trusted.
      */
     fun listen(
-        isTrusted: (KeyFingerprint) -> Boolean,
+        trustedKeys: StateFlow<Set<KeyFingerprint>>,
         shouldAccept: suspend (List<FileOffer>) -> Boolean,
     ): Flow<ListenerEvent>
 }
@@ -19,13 +22,8 @@ interface PeerListener {
 data class FileOffer(val name: SafeFileName, val size: Long)
 
 sealed interface ListenerEvent {
-    /** [addresses] is empty without a network. The [port] is open anyway. */
-    data class Ready(val ownKey: KeyFingerprint, val port: Int, val addresses: List<PeerAddress>) : ListenerEvent
-
-    /** A device was refused because its key is not trusted. The user may choose to trust it. */
-    data class Refused(val key: KeyFingerprint) : ListenerEvent
-
-    data class Connected(val peer: KeyFingerprint) : ListenerEvent
+    /** The [port] is open even when this device is not [isOnNetwork]. */
+    data class Ready(val port: Int, val isOnNetwork: Boolean) : ListenerEvent
 
     data class Receiving(val progress: TransferProgress) : ListenerEvent
 

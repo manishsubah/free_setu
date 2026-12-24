@@ -2,21 +2,8 @@
     <string name="progress">%1$s of %2$s</string>
     <string name="file_number">File %1$d of %2$d</string>
     <string name="file_interrupted">Stopped before it finished</string>
-    <string name="own_key">This device’s key</string>
 
-    <string name="connect_title">Connect to a laptop</string>
-    <string name="connect_help">Open Free Setu on the laptop and type the address it shows.</string>
-    <string name="address_label">Laptop address</string>
-    <string name="address_invalid">Type an address like 192.168.1.5</string>
-    <string name="connect">Connect</string>
-    <string name="connecting">Connecting…</string>
-    <string name="check_laptop_key">Is this the key shown on the laptop? If any part is different, do not continue.</string>
-    <string name="key_matches">It matches</string>
-    <string name="key_differs">It is different</string>
-    <string name="not_accepted">The laptop has not accepted this phone yet. Press Allow on the laptop, then try again.</string>
     <string name="try_again">Try again</string>
-    <string name="connected">Secure connection works</string>
-    <string name="unreachable">No answer. Check the address, and that both devices are on the same Wi-Fi.</string>
     <string name="failed">The devices could not make a secure connection.</string>
     <string name="permission_needed">Free Setu needs local network access to find your laptop. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
     <string name="choose_files">Choose files</string>
@@ -44,7 +31,6 @@
     <string name="send_no_space">The laptop does not have enough free space.</string>
     <string name="send_unreadable">Could not be read, or it changed while it was being sent. Copy it to this phone and try again.</string>
     <string name="send_not_saved">The laptop could not save it. Try again.</string>
-    <string name="send_files">Send files</string>
     <string name="send_title">Send to %1$s</string>
     <string name="send_help">Choose files. The laptop asks before it saves them.</string>
     <string name="send_unreachable">No answer. Open Free Setu on the laptop, and check that both devices are on the same Wi-Fi. If that does not help, the laptop may have a new address: pair again.</string>
@@ -53,13 +39,7 @@
 
     <string name="receive_title">Ready to receive</string>
     <string name="starting">Starting…</string>
-    <string name="address_help">Type this address on the phone:</string>
-    <string name="address_emulator">On the Android emulator, use %1$s</string>
     <string name="no_network">This computer is not connected to a network.</string>
-    <string name="check_phone_key">A phone wants to connect. Is this the key shown on the phone?</string>
-    <string name="allow">Allow</string>
-    <string name="refuse">Refuse</string>
-    <string name="phone_connected">Phone connected securely</string>
     <plurals name="files_offered">
         <item quantity="one">The phone wants to send you a file</item>
         <item quantity="other">The phone wants to send you %1$d files</item>

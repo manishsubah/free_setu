@@ -2,6 +2,7 @@ package com.manishsubah.freesetu.core.network.transfer
 
 import com.manishsubah.freesetu.core.domain.FileOffer
 import com.manishsubah.freesetu.core.domain.FileSink
+import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.ReceiveFailure
 import com.manishsubah.freesetu.core.domain.ReceivedFile
@@ -10,33 +11,69 @@ import com.manishsubah.freesetu.core.protocol.Answer
 import com.manishsubah.freesetu.core.protocol.Decision
 import com.manishsubah.freesetu.core.protocol.Offer
 import com.manishsubah.freesetu.core.protocol.Side
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal val DECISION_TIMEOUT = 2.minutes
 
-/** Decides about offers, one at a time. Writes nothing to [sink] before the user accepts. */
+/**
+ * Decides about offers, one at a time. Writes nothing to [sink] before the user accepts.
+ *
+ * A device that leaves [trustedKeys] loses its connection at once.
+ */
 internal class FileReceiver(
     private val sink: FileSink,
+    private val trustedKeys: StateFlow<Set<KeyFingerprint>>,
     private val shouldAccept: suspend (List<FileOffer>) -> Boolean,
     private val onEvent: suspend (ListenerEvent) -> Unit,
     private val decisionTimeout: Duration = DECISION_TIMEOUT,
 ) {
     private val oneAtATime = Mutex()
 
-    suspend fun receiveFrom(connection: SecureConnection) {
+    suspend fun receiveFrom(connection: SecureConnection) = coroutineScope {
+        val removal = launch {
+            untilRemoved(connection.peer)
+            // Not a cancellation: that would also stop us from telling the user what happened to the files.
+            connection.abort()
+        }
+        try {
+            answerOffer(connection)
+        } finally {
+            removal.cancel()
+        }
+    }
+
+    private suspend fun answerOffer(connection: SecureConnection) {
         val channel = TransferChannel(connection, Side.Receiver)
         val offer = channel.receiveMessageOrNull() as? Offer ?: return
         if (!oneAtATime.tryLock()) return channel.send(Answer(Decision.Busy))
         try {
-            val isAccepted = withTimeoutOrNull(decisionTimeout) { shouldAccept(offer.files) } ?: false
-            if (isAccepted) receive(offer, channel) else channel.send(Answer(Decision.Declined))
+            if (isAccepted(offer, connection.peer)) receive(offer, channel) else channel.send(Answer(Decision.Declined))
         } finally {
             oneAtATime.unlock()
         }
+    }
+
+    /** Whatever comes first: the user's answer, the end of the time, or the removal of the device. */
+    private suspend fun isAccepted(offer: Offer, peer: KeyFingerprint): Boolean =
+        withTimeoutOrNull(decisionTimeout) {
+            merge(
+                flow { emit(shouldAccept(offer.files)) },
+                flow { untilRemoved(peer); emit(false) },
+            ).first()
+        } ?: false
+
+    private suspend fun untilRemoved(peer: KeyFingerprint) {
+        trustedKeys.first { peer !in it }
     }
 
     private suspend fun receive(offer: Offer, channel: TransferChannel) {

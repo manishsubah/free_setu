@@ -29,6 +29,9 @@ internal interface PairedDeviceDao {
 
     @Upsert
     suspend fun save(row: PairedDeviceRow)
+
+    @Query("DELETE FROM paired_device WHERE `key` = :key")
+    suspend fun remove(key: String)
 }
 
 @Database(entities = [PairedDeviceRow::class], version = 1)

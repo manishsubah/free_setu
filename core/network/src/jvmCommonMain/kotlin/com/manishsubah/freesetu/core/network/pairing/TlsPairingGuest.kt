@@ -2,7 +2,6 @@ package com.manishsubah.freesetu.core.network.pairing
 
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.OwnDevice
-import com.manishsubah.freesetu.core.domain.PairedDevice
 import com.manishsubah.freesetu.core.domain.PairedDevices
 import com.manishsubah.freesetu.core.domain.PairingGuest
 import com.manishsubah.freesetu.core.domain.PairingInvitation
@@ -10,9 +9,6 @@ import com.manishsubah.freesetu.core.domain.PairingOutcome
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.network.tls.TlsPeerConnector
-import com.manishsubah.freesetu.core.protocol.PairAccepted
-import com.manishsubah.freesetu.core.protocol.PairRefusal
-import com.manishsubah.freesetu.core.protocol.PairRefused
 import com.manishsubah.freesetu.core.protocol.PairRequest
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
@@ -56,22 +52,6 @@ class TlsPairingGuest(
         connection.send(PairRequest(invitation.token, own.name, own.kind))
         // The user of the laptop needs time to answer.
         connection.setIdleTimeout(PAIRING_DECISION_TIMEOUT + 10.seconds)
-        return when (val answer = connection.receivePairingMessage()) {
-            is PairAccepted -> {
-                val laptop = PairedDevice(
-                    key = connection.peer,
-                    name = answer.name.value,
-                    kind = answer.kind,
-                    address = PeerAddress(address.host, answer.port),
-                )
-                if (pairedDevices.save(laptop)) PairingOutcome.Paired(laptop) else PairingOutcome.Failed
-            }
-            is PairRefused -> when (answer.reason) {
-                PairRefusal.CodeNotValid -> PairingOutcome.CodeNotValid
-                PairRefusal.Declined -> PairingOutcome.Declined
-                PairRefusal.CannotSave -> PairingOutcome.Failed
-            }
-            is PairRequest -> throw IOException("Only the phone asks to pair")
-        }
+        return pairedDevices.saveWhenAccepted(connection.receivePairingMessage(), connection, address)
     }
 }

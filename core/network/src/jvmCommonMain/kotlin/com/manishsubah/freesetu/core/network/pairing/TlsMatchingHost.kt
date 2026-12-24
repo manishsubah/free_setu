@@ -1,0 +1,118 @@
+package com.manishsubah.freesetu.core.network.pairing
+
+import com.manishsubah.freesetu.core.domain.MatchingEvent
+import com.manishsubah.freesetu.core.domain.MatchingHost
+import com.manishsubah.freesetu.core.domain.MatchingQuestion
+import com.manishsubah.freesetu.core.domain.OwnDevice
+import com.manishsubah.freesetu.core.domain.PairedDevices
+import com.manishsubah.freesetu.core.domain.PairingEvent
+import com.manishsubah.freesetu.core.domain.PairingRequest
+import com.manishsubah.freesetu.core.domain.PeerAddress
+import com.manishsubah.freesetu.core.network.randomHex
+import com.manishsubah.freesetu.core.network.tls.DeviceIdentity
+import com.manishsubah.freesetu.core.network.tls.SecureConnection
+import com.manishsubah.freesetu.core.network.tls.localAddresses
+import com.manishsubah.freesetu.core.protocol.MatchConfirmed
+import com.manishsubah.freesetu.core.protocol.MatchNumber
+import com.manishsubah.freesetu.core.protocol.MatchOffer
+import com.manishsubah.freesetu.core.protocol.MatchReveal
+import com.manishsubah.freesetu.core.protocol.MatchingNumber
+import com.manishsubah.freesetu.core.protocol.PairRefusal
+import com.manishsubah.freesetu.core.protocol.PairRefused
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.all
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Pairs with the device whose user sees the same 6 digits. */
+class TlsMatchingHost(
+    private val ioDispatcher: CoroutineDispatcher,
+    private val pairedDevices: PairedDevices,
+    private val ownDevice: () -> OwnDevice,
+    private val port: Int = PeerAddress.DEFAULT_PAIRING_PORT,
+    private val limits: PairingLimits = PairingLimits(),
+    private val findAddresses: () -> List<String> = ::localAddresses,
+    loadIdentity: () -> DeviceIdentity,
+) : MatchingHost {
+
+    private val identity by lazy(loadIdentity)
+
+    override fun waitForGuest(
+        receivingPort: Int,
+        isSameCode: suspend (MatchingQuestion) -> Boolean,
+    ): Flow<MatchingEvent> = channelFlow {
+        val isFree = AtomicBoolean(true)
+        val result = PairingServer(ioDispatcher, limits, findAddresses, identity).pairOnce(
+            port = port,
+            onReady = { send(MatchingEvent.Ready(it)) },
+            expire = { isFree.compareAndSet(true, false) },
+        ) { connection, message ->
+            // Taken before our number is sent. With more tries, an attacker could wait for a code that fits.
+            if (message is MatchOffer && isFree.compareAndSet(true, false)) {
+                match(connection, message, receivingPort, isSameCode)
+            } else {
+                null
+            }
+        }
+        send(MatchingEvent.Ended(result))
+    }.flowOn(ioDispatcher)
+
+    private suspend fun match(
+        connection: SecureConnection,
+        offer: MatchOffer,
+        receivingPort: Int,
+        isSameCode: suspend (MatchingQuestion) -> Boolean,
+    ): PairingEvent.Ended = try {
+        val own = ownDevice()
+        val question = connection.within(limits.request, ioDispatcher) { exchangeNumbers(connection, offer, own) }
+        when {
+            question == null -> PairingEvent.Failed
+            bothAgree(connection, question, isSameCode) ->
+                pairedDevices.saveAndAccept(question.device, connection, own, receivingPort)
+            else -> PairingEvent.Declined
+        }
+    } catch (_: IOException) {
+        PairingEvent.Failed
+    }
+
+    private fun exchangeNumbers(connection: SecureConnection, offer: MatchOffer, own: OwnDevice): MatchingQuestion {
+        val math = MatchingMath(guest = connection.peer, host = identity.fingerprint)
+        val ownNumber = MatchingNumber(randomHex(MatchingNumber.BYTES))
+        connection.send(MatchNumber(ownNumber, own.name, own.kind))
+        val reveal = connection.receivePairingMessage() as? MatchReveal ?: throw IOException("Unexpected message")
+        if (math.commitment(reveal.number) != offer.commitment) throw IOException("The number was changed")
+        val guest = PairingRequest(offer.name, offer.kind, connection.peer)
+        return MatchingQuestion(guest, math.code(reveal.number, ownNumber))
+    }
+
+    /** Asks both users at the same time. The first no ends the other question. */
+    private suspend fun bothAgree(
+        connection: SecureConnection,
+        question: MatchingQuestion,
+        isSameCode: suspend (MatchingQuestion) -> Boolean,
+    ): Boolean {
+        connection.setIdleTimeout(limits.decision + 10.seconds)
+        return merge(
+            flow {
+                val isAllowed = withTimeoutOrNull(limits.decision) { isSameCode(question) } ?: false
+                if (!isAllowed) connection.sendIfConnected(PairRefused(PairRefusal.Declined))
+                emit(isAllowed)
+            },
+            flow { emit(guestAgrees(connection)) },
+        ).all { it }
+    }
+
+    private suspend fun guestAgrees(connection: SecureConnection): Boolean =
+        when (connection.awaitPairingMessage(ioDispatcher)) {
+            MatchConfirmed -> true
+            is PairRefused -> false
+            else -> throw IOException("Unexpected message")
+        }
+}

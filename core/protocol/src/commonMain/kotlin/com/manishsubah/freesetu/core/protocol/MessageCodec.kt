@@ -39,7 +39,8 @@ object MessageCodec {
             FrameType.Complete -> parse(Complete.serializer())
             FrameType.Cancel -> parse(Cancel.serializer())
             FrameType.FileData -> throw ProtocolException("File data is not a message")
-            FrameType.PairRequest, FrameType.PairAccepted, FrameType.PairRefused ->
+            FrameType.PairRequest, FrameType.PairAccepted, FrameType.PairRefused,
+            FrameType.MatchOffer, FrameType.MatchNumber, FrameType.MatchReveal, FrameType.MatchConfirmed ->
                 throw ProtocolException("This connection is not for pairing")
         }
     }

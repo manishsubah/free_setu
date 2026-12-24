@@ -22,6 +22,22 @@ object PairingCodec {
             AcceptedJson(message.name.value, message.kind.toJson(), message.port),
         )
         is PairRefused -> encodeFrame(FrameType.PairRefused, PairRefused.serializer(), message)
+        is MatchOffer -> encodeFrame(
+            FrameType.MatchOffer,
+            MatchOfferJson.serializer(),
+            MatchOfferJson(message.commitment.hex, message.name.value, message.kind.toJson()),
+        )
+        is MatchNumber -> encodeFrame(
+            FrameType.MatchNumber,
+            MatchNumberJson.serializer(),
+            MatchNumberJson(message.number.hex, message.name.value, message.kind.toJson()),
+        )
+        is MatchReveal -> encodeFrame(
+            FrameType.MatchReveal,
+            MatchRevealJson.serializer(),
+            MatchRevealJson(message.number.hex),
+        )
+        MatchConfirmed -> encodeFrame(FrameType.MatchConfirmed, MatchConfirmed.serializer(), MatchConfirmed)
     }
 
     /**
@@ -33,6 +49,10 @@ object PairingCodec {
         FrameType.PairRequest -> decodePayload(header, RequestJson.serializer(), payload) { it.toMessage() }
         FrameType.PairAccepted -> decodePayload(header, AcceptedJson.serializer(), payload) { it.toMessage() }
         FrameType.PairRefused -> decodePayload(header, PairRefused.serializer(), payload) { it }
+        FrameType.MatchOffer -> decodePayload(header, MatchOfferJson.serializer(), payload) { it.toMessage() }
+        FrameType.MatchNumber -> decodePayload(header, MatchNumberJson.serializer(), payload) { it.toMessage() }
+        FrameType.MatchReveal -> decodePayload(header, MatchRevealJson.serializer(), payload) { it.toMessage() }
+        FrameType.MatchConfirmed -> decodePayload(header, MatchConfirmed.serializer(), payload) { it }
         else -> throw ProtocolException("This connection can only pair")
     }
 
@@ -45,6 +65,21 @@ object PairingCodec {
     @Serializable
     private class AcceptedJson(val name: String, val kind: KindJson, val port: Int) {
         fun toMessage() = PairAccepted(name.toDeviceName(), kind.toDomain(), port)
+    }
+
+    @Serializable
+    private class MatchOfferJson(val commitment: String, val name: String, val kind: KindJson) {
+        fun toMessage() = MatchOffer(Commitment(commitment), name.toDeviceName(), kind.toDomain())
+    }
+
+    @Serializable
+    private class MatchNumberJson(val number: String, val name: String, val kind: KindJson) {
+        fun toMessage() = MatchNumber(MatchingNumber(number), name.toDeviceName(), kind.toDomain())
+    }
+
+    @Serializable
+    private class MatchRevealJson(val number: String) {
+        fun toMessage() = MatchReveal(MatchingNumber(number))
     }
 
     @Serializable

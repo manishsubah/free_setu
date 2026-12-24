@@ -5,7 +5,7 @@
 | 1. Saved key: the laptop keeps its identity | Done |
 | 2. Paired devices: a database of devices that may connect | Done |
 | 3. Pairing rules: messages, a one-time code, and a connection that can only pair | Done |
-| 4. Screens: QR code, scanner, and sending to a paired device | Built, waiting for review |
+| 4. Screens: QR code, scanner, and sending to a paired device | Done |
 
 # Step 1: Saved key
 
@@ -145,7 +145,7 @@ Show the user when the key was replaced.
 2. `core/storage/src/commonMain/.../AppDatabase.kt`: the table, the queries and the database
 3. `core/storage/src/commonMain/.../RoomPairedDevices.kt`: turns table rows into domain objects
 4. `core/storage/src/jvmMain/.../SavedPairedDevices.jvm.kt` and `src/androidMain/.../SavedPairedDevices.android.kt`: where the file is. This is the only difference between the platforms.
-5. `feature/transfer/.../receive/ReceiveViewModel.kt`: `isTrusted`, the line that decides who may connect
+5. `feature/transfer/.../receive/ReceiveViewModel.kt`: `onPairedKeys` decides who may connect (`isTrusted` until Phase 5)
 6. `feature/devices/.../DevicesViewModel.kt`: shows the list
 
 ## How Room works
@@ -175,7 +175,7 @@ A phone is trusted when its **key** is on the list. Its name does not count, bec
 |---|---|---|
 | The list is still loading | The laptop does not listen yet | A paired phone would be treated as a stranger |
 | The key is on the list | It connects without a question | |
-| The key is not on the list | The user compares the keys, as before | |
+| The key is not on the list | The user compares the keys, as before. Since Phase 5 it is refused without a question. | |
 | The list cannot be read | Nobody is trusted automatically | When unsure, a security check must say no. This is called **fail closed**. |
 
 ## New terms
@@ -448,9 +448,8 @@ Let the phone tell the user when the QR code belongs to a newer version of the a
 
 ```
 Devices screen ── "Pair a phone" ──> ShowCodeScreen(receivingPort)       laptop
-Devices screen ── "Pair with QR code" ──> ScanCodeScreen                 phone
+Devices screen ── "Pair with a laptop" ──> ScanCodeScreen                phone
 Devices screen ── tap a laptop ──> SendScreen(target)                    phone
-Connect by address ── "Send files" ──> SendScreen(target)                phone
 ```
 
 `feature/devices` knows nothing about sending. It only reports "this device was tapped". `AppNavigation` decides what happens next. That is how features work together without depending on each other.
@@ -543,7 +542,7 @@ Run by Claude on 24 December 2026, with the Android 17 emulator and a Mac.
 | Laptop app closed, then it forgets the phone | The right message each time. "Try again" sends the same files. |
 | Refuse the network permission | Explained on the screen |
 | Android stops the app on the Send screen | Opens on Devices, no crash |
-| Connect by address | Still works |
+| Connect by address | Still works (replaced by the matching code in Phase 5) |
 | Dark theme and double text size on the phone | Readable |
 | Tests, builds, lint, iPhone build and start | Passed |
 | Protections removed on purpose, in a copy | 14 of 14 noticed |
@@ -555,7 +554,7 @@ A test also found a mistake before the app did: an old "No answer" message staye
 **Honest limits**
 - Google's scanner reports usage statistics to Google. The log of the real app shows these reports being prepared. We give it no files and no device list, but it does read the pairing code.
 - When the laptop gets a new address, the phone cannot find it until you pair again. Phase 6 solves this.
-- A paired device cannot be removed yet. That is Phase 5.
+- A paired device cannot be removed yet. Phase 5 adds that.
 
 ## Interview questions
 

@@ -30,9 +30,13 @@ internal class RoomPairedDevices(
         emitAll(database.value.pairedDevices().all().map { rows -> rows.map(PairedDeviceRow::toDevice) })
     }.flowOn(ioDispatcher)
 
-    override suspend fun save(device: PairedDevice): Boolean = withContext(ioDispatcher) {
+    override suspend fun save(device: PairedDevice) = change { save(device.toRow()) }
+
+    override suspend fun remove(key: KeyFingerprint) = change { remove(key.hex) }
+
+    private suspend fun change(block: suspend PairedDeviceDao.() -> Unit): Boolean = withContext(ioDispatcher) {
         try {
-            database.value.pairedDevices().save(device.toRow())
+            database.value.pairedDevices().block()
             true
         } catch (e: CancellationException) {
             throw e

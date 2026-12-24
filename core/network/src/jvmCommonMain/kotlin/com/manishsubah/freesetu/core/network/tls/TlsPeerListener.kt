@@ -7,12 +7,12 @@ import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.PeerListener
 import com.manishsubah.freesetu.core.network.transfer.FileReceiver
+import java.net.InetSocketAddress
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
-import java.net.BindException
-import java.net.InetSocketAddress
 
 class TlsPeerListener(
     private val ioDispatcher: CoroutineDispatcher,
@@ -24,27 +24,19 @@ class TlsPeerListener(
     private val identity by lazy(loadIdentity)
 
     override fun listen(
-        isTrusted: (KeyFingerprint) -> Boolean,
+        trustedKeys: StateFlow<Set<KeyFingerprint>>,
         shouldAccept: suspend (List<FileOffer>) -> Boolean,
     ): Flow<ListenerEvent> = channelFlow {
-        val receiver = FileReceiver(sink, shouldAccept, onEvent = { send(it) })
-        openServer(isTrusted, onRefused = { trySend(ListenerEvent.Refused(it)) }).use { server ->
-            val addresses = localAddresses().map { PeerAddress(it, server.port) }
-            send(ListenerEvent.Ready(identity.fingerprint, server.port, addresses))
+        val receiver = FileReceiver(sink, trustedKeys, shouldAccept, onEvent = { send(it) })
+        openServer(isTrusted = { it in trustedKeys.value }).use { server ->
+            send(ListenerEvent.Ready(server.port, isOnNetwork = localAddresses().isNotEmpty()))
             server.serve { connection ->
                 connection.greetAsServer()
-                send(ListenerEvent.Connected(connection.peer))
                 receiver.receiveFrom(connection)
             }
         }
     }.flowOn(ioDispatcher)
 
-    private fun openServer(isTrusted: (KeyFingerprint) -> Boolean, onRefused: (KeyFingerprint) -> Unit): TlsServer {
-        fun open(port: Int) = TlsServer(InetSocketAddress(port), identity, isTrusted, ioDispatcher, onRefused)
-        return try {
-            open(port)
-        } catch (_: BindException) {
-            open(port = 0)
-        }
-    }
+    private fun openServer(isTrusted: (KeyFingerprint) -> Boolean) =
+        onPreferredPort(port) { TlsServer(InetSocketAddress(it), identity, isTrusted, ioDispatcher) }
 }

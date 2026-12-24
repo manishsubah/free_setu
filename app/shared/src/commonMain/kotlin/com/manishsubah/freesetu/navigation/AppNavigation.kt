@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
@@ -16,13 +15,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.manishsubah.freesetu.core.designsystem.component.PrimaryButton
-import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.feature.devices.DevicesScreen
+import com.manishsubah.freesetu.feature.pairing.match.EnterAddressScreen
+import com.manishsubah.freesetu.feature.pairing.match.ShowAddressScreen
 import com.manishsubah.freesetu.feature.pairing.scan.ScanCodeScreen
 import com.manishsubah.freesetu.feature.pairing.show.ShowCodeScreen
 import com.manishsubah.freesetu.feature.settings.SettingsScreen
-import com.manishsubah.freesetu.feature.transfer.connect.ConnectScreen
-import com.manishsubah.freesetu.feature.transfer.connect.ConnectViewModel
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveQuestions
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveSection
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveUiState
@@ -31,44 +29,37 @@ import com.manishsubah.freesetu.feature.transfer.send.SendScreen
 import com.manishsubah.freesetu.feature.transfer.send.SendTarget
 import com.manishsubah.freesetu.feature.transfer.send.SendViewModel
 import com.manishsubah.freesetu.resources.Res
-import com.manishsubah.freesetu.resources.connect_by_address
 import com.manishsubah.freesetu.resources.pair_a_phone
-import com.manishsubah.freesetu.resources.pair_with_code
+import com.manishsubah.freesetu.resources.pair_with_laptop
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 private const val FADE_MILLIS = 200
 
-/** The view models are created here and not in their screens, so leaving a screen does not cancel a transfer. */
+/** The view model is created here and not in its screen, so leaving the screen does not cancel a transfer. */
 @Composable
-fun SenderNavigation(
-    connectViewModel: ConnectViewModel = koinViewModel(),
-    sendViewModel: SendViewModel = koinViewModel(),
-) {
+fun SenderNavigation(sendViewModel: SendViewModel = koinViewModel()) {
     val navController = rememberNavController()
-    val openSendScreen = { target: SendTarget ->
-        sendViewModel.onOpen(target)
-        navController.open(SendRoute)
-    }
     TabNavigation(navController) {
         composable<DevicesRoute> {
             DevicesScreen(
                 onSendTo = { device ->
-                    device.address?.let { openSendScreen(SendTarget(device.name, it, device.key)) }
+                    device.address?.let {
+                        sendViewModel.onOpen(SendTarget(device.name, it, device.key))
+                        navController.open(SendRoute)
+                    }
                 },
             ) {
-                PrimaryButton(stringResource(Res.string.pair_with_code), { navController.open(ScanCodeRoute) })
-                SecondaryButton(stringResource(Res.string.connect_by_address), { navController.open(ConnectRoute) })
+                PrimaryButton(stringResource(Res.string.pair_with_laptop), { navController.open(ScanCodeRoute) })
             }
         }
-        composable<ScanCodeRoute> { ScanCodeScreen(onBack = { navController.close<ScanCodeRoute>() }) }
-        composable<ConnectRoute> {
-            ConnectScreen(
-                viewModel = connectViewModel,
-                onBack = { navController.close<ConnectRoute>() },
-                onSendFiles = openSendScreen,
+        composable<ScanCodeRoute> {
+            ScanCodeScreen(
+                onBack = { navController.close<ScanCodeRoute>() },
+                onTypeAddress = { navController.replace<ScanCodeRoute>(EnterAddressRoute) },
             )
         }
+        composable<EnterAddressRoute> { EnterAddressScreen(onBack = { navController.close<EnterAddressRoute>() }) }
         composable<SendRoute> { SendScreen(sendViewModel, onBack = { navController.close<SendRoute>() }) }
     }
 }
@@ -89,9 +80,17 @@ fun ReceiverNavigation(receiveViewModel: ReceiveViewModel = koinViewModel()) {
             }
         }
         composable<ShowCodeRoute> { entry ->
+            val receivingPort = entry.toRoute<ShowCodeRoute>().receivingPort
             ShowCodeScreen(
-                receivingPort = entry.toRoute<ShowCodeRoute>().receivingPort,
+                receivingPort = receivingPort,
                 onBack = { navController.close<ShowCodeRoute>() },
+                onShowAddress = { navController.replace<ShowCodeRoute>(ShowAddressRoute(receivingPort)) },
+            )
+        }
+        composable<ShowAddressRoute> { entry ->
+            ShowAddressScreen(
+                receivingPort = entry.toRoute<ShowAddressRoute>().receivingPort,
+                onBack = { navController.close<ShowAddressRoute>() },
             )
         }
     }
@@ -122,6 +121,12 @@ private fun TabNavigation(navController: NavHostController, screens: NavGraphBui
 
 /** A second quick press does not open the screen twice. */
 private fun NavHostController.open(route: Route) = navigate(route) { launchSingleTop = true }
+
+/** Closes [R] first, so its QR code stops working and a device can pair in only one way at a time. */
+private inline fun <reified R : Route> NavHostController.replace(route: Route) = navigate(route) {
+    popUpTo<R> { inclusive = true }
+    launchSingleTop = true
+}
 
 /** Names the screen to close, so a second quick press does nothing. */
 private inline fun <reified R : Route> NavHostController.close() {

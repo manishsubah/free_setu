@@ -14,7 +14,7 @@ fun main() {
         Window(
             onCloseRequest = ::exitApplication,
             title = APP_NAME,
-            // Tall enough to show the whole key without scrolling, because the user must compare all of it.
+            // Tall enough to show the whole QR code without scrolling.
             state = rememberWindowState(size = DpSize(840.dp, 760.dp)),
         ) {
             App()

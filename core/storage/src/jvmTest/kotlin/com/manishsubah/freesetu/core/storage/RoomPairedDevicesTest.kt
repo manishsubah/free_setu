@@ -4,12 +4,6 @@ import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.PairedDevice
 import com.manishsubah.freesetu.core.domain.PeerAddress
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createTempDirectory
@@ -23,6 +17,12 @@ import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class RoomPairedDevicesTest {
 
@@ -59,6 +59,25 @@ class RoomPairedDevicesTest {
         val moved = laptop.copy(name = "New name", address = PeerAddress("192.168.1.9", 50000))
         devices.save(moved)
         assertEquals(listOf(moved), devices.all().first())
+    }
+
+    @Test
+    fun aRemovedDeviceIsStillGoneAfterARestart() = databaseTest {
+        val sameName = phone.copy(key = KeyFingerprint("c".repeat(64)))
+        listOf(phone, sameName, laptop).forEach { devices.save(it) }
+        assertTrue(devices.remove(phone.key))
+        assertEquals(listOf(laptop, sameName), devices.all().first())
+
+        devices.close()
+        devices = open()
+        assertEquals(listOf(laptop, sameName), devices.all().first())
+    }
+
+    @Test
+    fun removingAnUnknownDeviceChangesNothing() = databaseTest {
+        devices.save(laptop)
+        assertTrue(devices.remove(phone.key))
+        assertEquals(listOf(laptop), devices.all().first())
     }
 
     /** A name proves nothing, so a stranger with the same name must not replace a paired device. */
@@ -121,6 +140,7 @@ class RoomPairedDevicesTest {
         devices = open()
         assertFails { devices.all().first() }
         assertFalse(devices.save(laptop))
+        assertFalse(devices.remove(phone.key))
 
         Files.setPosixFilePermissions(database, PosixFilePermissions.fromString("rw-------"))
         devices = open()

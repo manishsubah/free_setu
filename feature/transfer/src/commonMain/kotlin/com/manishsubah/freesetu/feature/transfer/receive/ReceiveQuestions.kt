@@ -7,18 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manishsubah.freesetu.core.designsystem.component.ChoiceButtons
-import com.manishsubah.freesetu.core.designsystem.component.KeyText
 import com.manishsubah.freesetu.core.designsystem.component.PanelTitle
 import com.manishsubah.freesetu.core.designsystem.component.QuestionDialog
 import com.manishsubah.freesetu.core.domain.FileOffer
-import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.feature.transfer.resources.Res
 import com.manishsubah.freesetu.feature.transfer.resources.accept
-import com.manishsubah.freesetu.feature.transfer.resources.allow
-import com.manishsubah.freesetu.feature.transfer.resources.check_phone_key
 import com.manishsubah.freesetu.feature.transfer.resources.decline
 import com.manishsubah.freesetu.feature.transfer.resources.files_offered
-import com.manishsubah.freesetu.feature.transfer.resources.refuse
 import com.manishsubah.freesetu.feature.transfer.resources.total_size
 import com.manishsubah.freesetu.feature.transfer.ui.FileList
 import com.manishsubah.freesetu.feature.transfer.ui.FileRow
@@ -26,37 +21,18 @@ import com.manishsubah.freesetu.feature.transfer.ui.fileSizeText
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Asks the user about new phones and files, on top of whatever screen is open. One question at a time. */
+/** Asks the user about new files, on top of whatever screen is open. */
 @Composable
 fun ReceiveQuestions(viewModel: ReceiveViewModel, onFilesAccepted: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val listening = state as? ReceiveUiState.Listening ?: return
-    val keyToCheck = listening.keyToCheck
-    val offer = listening.offer
-
-    if (keyToCheck != null) {
-        KeyQuestion(keyToCheck, onAllow = { viewModel.onAllow(keyToCheck) }, onRefuse = viewModel::onRefuse)
-    } else if (offer != null) {
-        FilesQuestion(
-            offer = offer,
-            onAccept = {
-                viewModel.onAcceptFiles(offer)
-                onFilesAccepted()
-            },
-            onDecline = { viewModel.onDeclineFiles(offer) },
-        )
-    }
-}
-
-@Composable
-private fun KeyQuestion(key: KeyFingerprint, onAllow: () -> Unit, onRefuse: () -> Unit) = QuestionDialog {
-    PanelTitle(stringResource(Res.string.check_phone_key))
-    KeyText(key.hex)
-    ChoiceButtons(
-        noText = stringResource(Res.string.refuse),
-        onNo = onRefuse,
-        yesText = stringResource(Res.string.allow),
-        onYes = onAllow,
+    val offer = (state as? ReceiveUiState.Listening)?.offer ?: return
+    FilesQuestion(
+        offer = offer,
+        onAccept = {
+            viewModel.onAcceptFiles(offer)
+            onFilesAccepted()
+        },
+        onDecline = { viewModel.onDeclineFiles(offer) },
     )
 }
 

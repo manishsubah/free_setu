@@ -1,21 +1,29 @@
 package com.manishsubah.freesetu.core.network.tls
 
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.io.IOException
+import java.net.BindException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val MAX_CONNECTIONS = 16
+
+/** Calls [open] with [port], or with 0 for any free port when another app is using it. */
+internal fun <T> onPreferredPort(port: Int, open: (Int) -> T): T = try {
+    open(port)
+} catch (_: BindException) {
+    open(0)
+}
 
 /** Listens on [address] as soon as it is created. Port 0 picks any free port. */
 class TlsServer(
@@ -23,7 +31,6 @@ class TlsServer(
     identity: DeviceIdentity,
     isTrusted: (KeyFingerprint) -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
-    private val onRefused: (KeyFingerprint) -> Unit = {},
     private val handshakeTimeout: Duration = 10.seconds,
 ) : Closeable {
 
@@ -68,10 +75,8 @@ class TlsServer(
                 closingOnFailure(socket, ioDispatcher) { handshaker.secure(socket, TlsRole.Server) }
             } ?: return
             connection.use { closingOnFailure(socket, ioDispatcher) { onConnection(it) } }
-        } catch (e: HandshakeException) {
-            e.untrustedKey?.let(onRefused)
         } catch (_: IOException) {
-            // Lost connections are normal here, and must not stop the server.
+            // Strangers and lost connections are normal here, and must not stop the server.
         }
     }
 }

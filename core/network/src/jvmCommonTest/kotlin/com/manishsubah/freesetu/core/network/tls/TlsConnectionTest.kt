@@ -3,17 +3,6 @@ package com.manishsubah.freesetu.core.network.tls
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.PeerAddress
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -23,7 +12,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
@@ -38,6 +26,17 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /** IPv4 on purpose: Android's default loopback address is IPv6. */
 private val LOOPBACK = InetAddress.getByName("127.0.0.1")
@@ -47,7 +46,6 @@ class TlsConnectionTest {
     private val laptop = newTestIdentity()
     private val phone = newTestIdentity()
     private val stranger = newTestIdentity()
-    private val refusedKeys = ConcurrentLinkedQueue<KeyFingerprint>()
 
     // Normal use
 
@@ -125,7 +123,6 @@ class TlsConnectionTest {
             }
         }
         assertEquals(0, connections.get())
-        assertEquals(listOf(stranger.fingerprint), refusedKeys.toList())
     }
 
     @Test
@@ -257,7 +254,6 @@ class TlsConnectionTest {
         address = InetSocketAddress(LOOPBACK, 0),
         identity = identity,
         isTrusted = { it == phone.fingerprint },
-        onRefused = refusedKeys::add,
         ioDispatcher = Dispatchers.IO,
     )
 

@@ -2,11 +2,9 @@ package com.manishsubah.freesetu.core.network.pairing
 
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.DeviceKind
-import com.manishsubah.freesetu.core.domain.DeviceName
 import com.manishsubah.freesetu.core.domain.FileOffer
 import com.manishsubah.freesetu.core.domain.OwnDevice
 import com.manishsubah.freesetu.core.domain.PairedDevice
-import com.manishsubah.freesetu.core.domain.PairedDevices
 import com.manishsubah.freesetu.core.domain.PairingEvent
 import com.manishsubah.freesetu.core.domain.PairingInvitation
 import com.manishsubah.freesetu.core.domain.PairingOutcome
@@ -21,10 +19,22 @@ import com.manishsubah.freesetu.core.network.tls.TlsClient
 import com.manishsubah.freesetu.core.network.tls.TlsPeerConnector
 import com.manishsubah.freesetu.core.network.tls.greetAsClient
 import com.manishsubah.freesetu.core.network.tls.newTestIdentity
+import com.manishsubah.freesetu.core.protocol.Commitment
 import com.manishsubah.freesetu.core.protocol.FrameHeader
+import com.manishsubah.freesetu.core.protocol.MatchOffer
 import com.manishsubah.freesetu.core.protocol.MessageCodec
 import com.manishsubah.freesetu.core.protocol.Offer
 import com.manishsubah.freesetu.core.protocol.PairRequest
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,24 +45,10 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.SocketTimeoutException
-import java.util.concurrent.ConcurrentLinkedQueue
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 private const val RECEIVING_PORT = 48620
 
@@ -217,6 +213,18 @@ class PairingTest {
         assertIs<PairingOutcome.Paired>(guest().pair(invitation))
     }
 
+    /** Whoever scans must know the secret. The other way to pair needs no secret, so it must not work here. */
+    @Test
+    fun theSecretCannotBeAvoidedWithAMatchingCode() = pairingTest {
+        val invitation = invite()
+        connect(stranger, invitation).use { connection ->
+            connection.send(MatchOffer(Commitment("a".repeat(64)), name("Pixel 10"), DeviceKind.Phone))
+            assertTrue(connection.isClosedByOtherSide())
+        }
+        assertTrue(questions.isEmpty())
+        assertIs<PairingOutcome.Paired>(guest().pair(invitation))
+    }
+
     /** Pairing is one question. The same connection cannot be used for anything after it. */
     @Test
     fun theConnectionEndsAfterTheAnswer() = pairingTest {
@@ -287,16 +295,6 @@ class PairingTest {
         return assertIs<ConnectionResult.Connected>(result).connection.also { it.greetAsClient() }
     }
 
-    private fun SecureConnection.isClosedByOtherSide(): Boolean = try {
-        input.read() == -1
-    } catch (_: SocketTimeoutException) {
-        false
-    } catch (_: IOException) {
-        true
-    }
-
-    private fun name(text: String) = checkNotNull(DeviceName.from(text))
-
     private lateinit var scope: CoroutineScope
 
     /** Opens an invitation in the background, and returns what the QR code would show. */
@@ -318,19 +316,6 @@ class PairingTest {
                 test()
                 hosts.cancelAndJoin()
             }
-        }
-    }
-
-    private class MemoryDevices : PairedDevices {
-        val devices = MutableStateFlow(emptyList<PairedDevice>())
-        @Volatile var isBroken = false
-
-        override fun all(): Flow<List<PairedDevice>> = devices
-
-        override suspend fun save(device: PairedDevice): Boolean {
-            if (isBroken) return false
-            devices.update { it + device }
-            return true
         }
     }
 }

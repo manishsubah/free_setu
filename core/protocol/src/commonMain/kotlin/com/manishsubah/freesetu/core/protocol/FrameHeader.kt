@@ -17,6 +17,10 @@ internal enum class FrameType(val code: Int, val maxLength: Int) {
     PairRequest(10, CONTROL_LIMIT),
     PairAccepted(11, CONTROL_LIMIT),
     PairRefused(12, CONTROL_LIMIT),
+    MatchOffer(13, CONTROL_LIMIT),
+    MatchNumber(14, CONTROL_LIMIT),
+    MatchReveal(15, CONTROL_LIMIT),
+    MatchConfirmed(16, CONTROL_LIMIT),
 }
 
 /**

@@ -6,21 +6,21 @@ import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.SafeFileName
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.net.ServerSocket
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class TlsPeerTest {
 
@@ -28,28 +28,25 @@ class TlsPeerTest {
     private val laptop = createSelfSignedIdentity()
 
     @Test
-    fun devicesConnectOnlyAfterBothUsersAcceptTheKeys() = socketTest {
-        val acceptedByLaptop = ConcurrentHashMap.newKeySet<KeyFingerprint>()
+    fun devicesConnectOnlyWhileBothHaveSavedTheOther() = socketTest {
+        val savedOnLaptop = MutableStateFlow(emptySet<KeyFingerprint>())
         val events = Channel<ListenerEvent>(Channel.UNLIMITED)
         val listening = launch {
             TlsPeerListener(Dispatchers.IO, NoSink, port = 0) { laptop }
-                .listen(acceptedByLaptop::contains) { false }.collect(events::send)
+                .listen(savedOnLaptop) { false }.collect(events::send)
         }
-        val port = assertIs<ListenerEvent.Ready>(events.receive()).let {
-            assertEquals(laptop.fingerprint, it.ownKey)
-            it.port
-        }
-        val address = PeerAddress("127.0.0.1", port)
+        val address = PeerAddress("127.0.0.1", assertIs<ListenerEvent.Ready>(events.receive()).port)
         val connector = TlsPeerConnector(Dispatchers.IO) { phone }
 
         assertEquals(ConnectOutcome.UntrustedPeer(laptop.fingerprint), connector.connect(address, trustedPeer = null))
 
         assertEquals(ConnectOutcome.NotAcceptedByPeer, connector.connect(address, laptop.fingerprint))
-        assertEquals(ListenerEvent.Refused(phone.fingerprint), events.receive())
 
-        acceptedByLaptop += phone.fingerprint
+        savedOnLaptop.value = setOf(phone.fingerprint)
         assertEquals(ConnectOutcome.Connected(laptop.fingerprint), connector.connect(address, laptop.fingerprint))
-        assertEquals(ListenerEvent.Connected(phone.fingerprint), events.receive())
+
+        savedOnLaptop.value = emptySet()
+        assertEquals(ConnectOutcome.NotAcceptedByPeer, connector.connect(address, laptop.fingerprint))
 
         listening.cancelAndJoin()
         assertEquals(ConnectOutcome.Unreachable, connector.connect(address, laptop.fingerprint))
@@ -61,7 +58,7 @@ class TlsPeerTest {
             val events = Channel<ListenerEvent>(Channel.UNLIMITED)
             val listening = launch {
                 TlsPeerListener(Dispatchers.IO, NoSink, busy.localPort) { laptop }
-                    .listen(isTrusted = { false }, shouldAccept = { false }).collect(events::send)
+                    .listen(MutableStateFlow(emptySet()), shouldAccept = { false }).collect(events::send)
             }
             assertNotEquals(busy.localPort, assertIs<ListenerEvent.Ready>(events.receive()).port)
             listening.cancelAndJoin()

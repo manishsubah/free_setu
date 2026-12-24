@@ -1,16 +1,23 @@
 package com.manishsubah.freesetu.feature.transfer.send
 
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
+import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.core.domain.FileSender
 import com.manishsubah.freesetu.core.domain.FileSource
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.MAX_FILES_PER_TRANSFER
+import com.manishsubah.freesetu.core.domain.PairedDevice
+import com.manishsubah.freesetu.core.domain.PairedDevices
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.SendEvent
 import com.manishsubah.freesetu.core.domain.SendOutcome
 import com.manishsubah.freesetu.core.domain.SendProblem
 import com.manishsubah.freesetu.core.domain.SentFile
 import com.manishsubah.freesetu.core.domain.TransferProgress
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -21,10 +28,6 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SendViewModelTest {
@@ -34,8 +37,9 @@ class SendViewModelTest {
     private val unreachable = SendOutcome.NotConnected(ConnectOutcome.Unreachable)
 
     private val sender = FakeSender()
+    private val pairedDevices = FakePairedDevices()
     private val file = FileSource { error("The fake sender never opens the file") }
-    private val viewModel by lazy { SendViewModel(sender) }
+    private val viewModel by lazy { SendViewModel(sender, pairedDevices) }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -135,6 +139,36 @@ class SendViewModelTest {
     }
 
     @Test
+    fun removingTheLaptopStopsItsTransfer() {
+        pairedDevices.send(office, home)
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+
+        pairedDevices.send(office)
+        assertEquals(SendUiState(office, SendStep.OpeningFiles), viewModel.state.value)
+
+        pairedDevices.send()
+        assertEquals(1, sender.stopped)
+        assertEquals(SendUiState(), viewModel.state.value)
+
+        viewModel.onOpen(home)
+        viewModel.onTryAgain()
+        assertEquals(1, sender.sent.size)
+    }
+
+    /** A laptop that was paired a moment ago can be opened before this list has it. */
+    @Test
+    fun aLaptopThatIsNotInTheListYetIsNotTreatedAsRemoved() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        pairedDevices.send(home)
+        pairedDevices.send()
+        pairedDevices.fail()
+        assertEquals(SendUiState(office, SendStep.OpeningFiles), viewModel.state.value)
+        assertEquals(0, sender.stopped)
+    }
+
+    @Test
     fun tooManyFilesAreRefusedBeforeSending() {
         viewModel.onOpen(office)
         viewModel.onFilesPicked(List(MAX_FILES_PER_TRANSFER + 1) { file })
@@ -160,6 +194,24 @@ class SendViewModelTest {
     private fun step() = viewModel.state.value.step
 
     private data class Sent(val address: PeerAddress, val key: KeyFingerprint, val files: List<FileSource>)
+
+    private class FakePairedDevices : PairedDevices {
+        private val lists = Channel<List<PairedDevice>>(Channel.UNLIMITED)
+
+        override fun all(): Flow<List<PairedDevice>> = lists.receiveAsFlow()
+
+        override suspend fun save(device: PairedDevice) = error("Sending never pairs a device")
+
+        override suspend fun remove(key: KeyFingerprint) = error("Sending never removes a device")
+
+        fun send(vararg laptops: SendTarget) {
+            lists.trySend(laptops.map { PairedDevice(it.key, it.name, DeviceKind.Laptop, it.address) })
+        }
+
+        fun fail() {
+            lists.close(IllegalStateException("Damaged"))
+        }
+    }
 
     private class FakeSender : FileSender {
         val sent = mutableListOf<Sent>()

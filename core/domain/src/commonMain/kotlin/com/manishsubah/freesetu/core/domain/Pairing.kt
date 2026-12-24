@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.Flow
 /** How this device introduces itself. */
 data class OwnDevice(val name: DeviceName, val kind: DeviceKind)
 
-/** A device that knew the secret from the QR code and wants to pair. */
+/** A device that wants to pair. The user must decide, because it can use any [name]. */
 data class PairingRequest(val name: DeviceName, val kind: DeviceKind, val key: KeyFingerprint)
 
 /** The device that shows the QR code. */

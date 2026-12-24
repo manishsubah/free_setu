@@ -1,6 +1,7 @@
 package com.manishsubah.freesetu.core.network.tls
 
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
+import com.manishsubah.freesetu.core.network.toHex
 import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.PublicKey
@@ -16,5 +17,5 @@ class DeviceIdentity(
 
 internal fun PublicKey.fingerprint(): KeyFingerprint {
     val hash = MessageDigest.getInstance("SHA-256").digest(encoded)
-    return KeyFingerprint(hash.joinToString("") { "%02x".format(it) })
+    return KeyFingerprint(hash.toHex())
 }

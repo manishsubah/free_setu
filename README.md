@@ -2,7 +2,7 @@
 
 Send files directly between Android phones and Windows or Mac laptops on the same Wi-Fi. No cloud, no account.
 
-Built with Kotlin Multiplatform and Compose Multiplatform. **Early development:** pair a phone with a laptop once by scanning a QR code, then tap the laptop to send files. Finding devices automatically, and sending from the laptop, come later.
+Built with Kotlin Multiplatform and Compose Multiplatform. **Early development:** pair a phone with a laptop once by scanning a QR code or comparing a 6-digit code, then tap the laptop to send files. Finding devices automatically, and sending from the laptop, come later.
 
 ## Run
 
@@ -33,9 +33,9 @@ With an Android emulator running:
 | `app/androidApp`, `app/desktopApp`, `app/iosApp` | Small launcher for each platform |
 | `app/shared` | Navigation. Joins the modules and chooses the real classes for each platform |
 | `feature/devices` | Devices screen: the paired devices |
-| `feature/pairing` | Show and scan the QR code |
+| `feature/pairing` | Pair with a QR code or a matching code |
 | `feature/settings` | Settings screen |
-| `feature/transfer` | Connect, send and receive screens |
+| `feature/transfer` | Send and receive screens |
 | `core/designsystem` | Theme, shared UI components and the network permission request |
 | `core/domain` | Models and interfaces, with no platform code |
 | `core/protocol` | Message format and limits, with no sockets |
