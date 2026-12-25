@@ -10,23 +10,28 @@ import com.manishsubah.freesetu.core.domain.SendOutcome
 import com.manishsubah.freesetu.core.domain.SendProblem
 import com.manishsubah.freesetu.core.domain.SentFile
 import com.manishsubah.freesetu.core.domain.TransferProgress
-import com.manishsubah.freesetu.core.network.tls.IDLE_TIMEOUT
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.protocol.Answer
+import com.manishsubah.freesetu.core.protocol.Cancel
 import com.manishsubah.freesetu.core.protocol.Complete
 import com.manishsubah.freesetu.core.protocol.Decision
 import com.manishsubah.freesetu.core.protocol.FileEnd
 import com.manishsubah.freesetu.core.protocol.FileResult
 import com.manishsubah.freesetu.core.protocol.FileStart
 import com.manishsubah.freesetu.core.protocol.FileUnreadable
+import com.manishsubah.freesetu.core.protocol.MAX_UNCONFIRMED_FILES
 import com.manishsubah.freesetu.core.protocol.Offer
 import java.io.IOException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Longer than the receiver waits for its user, so the sender hears the answer and does not give up first. */
 private val ANSWER_TIMEOUT = DECISION_TIMEOUT + 15.seconds
@@ -37,6 +42,7 @@ private const val FILES_OPENED_AT_ONCE = 8
 /** Sends one group of files. A file that cannot be read is left out, and does not stop the others. */
 internal class OutgoingTransfer private constructor(
     private val items: List<Item>,
+    private val idleTimeout: Duration,
     private val onEvent: suspend (SendEvent) -> Unit,
 ) {
     private class Item(val source: FileSource, val name: String?, val size: Long?) {
@@ -53,6 +59,9 @@ internal class OutgoingTransfer private constructor(
     private val totalBytes = readable.sumOf { it.size ?: 0 }
     private val buffer = ByteArray(CHUNK_SIZE)
     private val throttle = ProgressThrottle()
+    private val unconfirmed = ArrayDeque<Item>()
+    private val confirmations = Channel<FileResult>(Channel.BUFFERED)
+    @Volatile private var isCancelledByReceiver = false
 
     val isEmpty: Boolean get() = readable.isEmpty()
 
@@ -66,29 +75,88 @@ internal class OutgoingTransfer private constructor(
         connection.setIdleTimeout(ANSWER_TIMEOUT)
         val answer = channel.receiveMessage() as? Answer ?: throw IOException("Expected an answer")
         answer.decision.toRefusal()?.let { return SendOutcome.Refused(it) }
-        connection.setIdleTimeout(IDLE_TIMEOUT)
 
-        var bytesBefore = 0L
-        readable.forEachIndexed { index, item ->
-            channel.send(FileStart(index))
-            item.finish(sendFile(channel, item, index, bytesBefore))
-            bytesBefore += item.size ?: 0
+        return try {
+            sendFiles(channel, connection)
+            SendOutcome.Done(results(SendProblem.Interrupted))
+        } catch (e: IOException) {
+            if (!isCancelledByReceiver) throw e
+            SendOutcome.Done(results(SendProblem.CancelledByReceiver))
         }
-        channel.send(Complete)
-        return SendOutcome.Done(results(SendProblem.Interrupted))
     }
 
-    /** Returns null when the other device saved the file. */
-    private suspend fun sendFile(channel: TransferChannel, item: Item, index: Int, bytesBefore: Long): SendProblem? {
+    private suspend fun sendFiles(channel: TransferChannel, connection: SecureConnection) = coroutineScope {
+        // The receiver is silent during a long file. Only a missing confirmation has a time limit.
+        connection.setIdleTimeout(Duration.ZERO)
+        launch { listen(channel, connection) }
+        try {
+            var bytesBefore = 0L
+            val files = ArrayDeque<OpeningFile>()
+            readable.forEachIndexed { index, item ->
+                while (files.size < FILES_OPENED_AT_ONCE && index + files.size < readable.size) {
+                    files += OpeningFile(this, readable[index + files.size].source)
+                }
+                if (unconfirmed.size == MAX_UNCONFIRMED_FILES) awaitConfirmation()
+                channel.send(FileStart(index))
+                sendFile(channel, files.removeFirst(), item, index, bytesBefore)
+                bytesBefore += item.size ?: 0
+            }
+            while (unconfirmed.isNotEmpty()) awaitConfirmation()
+            channel.send(Complete)
+        } finally {
+            // Only this ends the listening.
+            connection.abort()
+            // They arrived before the end, so the user should hear about them.
+            generateSequence { confirmations.tryReceive().getOrNull() }.forEach(::onConfirmation)
+        }
+    }
+
+    private suspend fun awaitConfirmation() {
+        val result = withTimeoutOrNull(idleTimeout) { confirmations.receive() } ?: throw IOException("No confirmation")
+        onConfirmation(result)
+    }
+
+    /** They come in the order of the files. */
+    private fun onConfirmation(result: FileResult) =
+        unconfirmed.removeFirst().finish(if (result.isSaved) null else SendProblem.NotSaved)
+
+    /** Listens while the files are sent, because the receiver can cancel at any moment. */
+    private suspend fun listen(channel: TransferChannel, connection: SecureConnection) {
+        try {
+            while (true) {
+                when (val message = channel.receiveMessage()) {
+                    is FileResult -> confirmations.send(message)
+                    Cancel -> {
+                        isCancelledByReceiver = true
+                        throw IOException("Cancelled by the receiver")
+                    }
+                    else -> throw IOException("Unexpected message")
+                }
+            }
+        } catch (e: IOException) {
+            confirmations.close(e)
+            // Wakes a thread that is stuck writing.
+            connection.abort()
+        }
+    }
+
+    private suspend fun sendFile(
+        channel: TransferChannel,
+        file: OpeningFile,
+        item: Item,
+        index: Int,
+        bytesBefore: Long,
+    ) {
         val hash = try {
-            reading { item.source.open() }.use { copy(channel, it, item, index, bytesBefore) }
+            copy(channel, reading { file.awaitOpened() }, item, index, bytesBefore)
         } catch (_: UnreadableFileException) {
             channel.send(FileUnreadable)
-            return SendProblem.Unreadable
+            return item.finish(SendProblem.Unreadable)
+        } finally {
+            file.close()
         }
+        unconfirmed += item
         channel.send(FileEnd(hash))
-        val result = channel.receiveMessage() as? FileResult ?: throw IOException("Expected a result")
-        return if (result.isSaved) null else SendProblem.NotSaved
     }
 
     /** Returns the SHA-256 of everything it sent, which is exactly the size that was offered. */
@@ -142,12 +210,16 @@ internal class OutgoingTransfer private constructor(
 
     companion object {
         /** Opens every file for a moment, because the offer needs all names and sizes. */
-        suspend fun prepare(files: List<FileSource>, onEvent: suspend (SendEvent) -> Unit): OutgoingTransfer {
+        suspend fun prepare(
+            files: List<FileSource>,
+            idleTimeout: Duration,
+            onEvent: suspend (SendEvent) -> Unit,
+        ): OutgoingTransfer {
             val limit = Semaphore(FILES_OPENED_AT_ONCE)
             val items = coroutineScope {
                 files.map { async { limit.withPermit { inspect(it) } } }.awaitAll()
             }
-            return OutgoingTransfer(items, onEvent)
+            return OutgoingTransfer(items, idleTimeout, onEvent)
         }
 
         private fun inspect(source: FileSource): Item = try {

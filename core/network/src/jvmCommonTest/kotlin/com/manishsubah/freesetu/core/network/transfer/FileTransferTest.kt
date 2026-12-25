@@ -20,30 +20,41 @@ import com.manishsubah.freesetu.core.domain.SentFile
 import com.manishsubah.freesetu.core.domain.TransferProgress
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.network.tls.TlsFixture
+import com.manishsubah.freesetu.core.network.tls.TlsHandshaker
+import com.manishsubah.freesetu.core.network.tls.TlsRole
 import com.manishsubah.freesetu.core.network.tls.TlsServer
 import com.manishsubah.freesetu.core.network.tls.freeLoopbackPort
+import com.manishsubah.freesetu.core.network.tls.greetAsClient
 import com.manishsubah.freesetu.core.network.tls.greetAsServer
 import com.manishsubah.freesetu.core.protocol.Answer
+import com.manishsubah.freesetu.core.protocol.Cancel
 import com.manishsubah.freesetu.core.protocol.Complete
 import com.manishsubah.freesetu.core.protocol.Decision
 import com.manishsubah.freesetu.core.protocol.FileEnd
 import com.manishsubah.freesetu.core.protocol.FileResult
 import com.manishsubah.freesetu.core.protocol.FileStart
 import com.manishsubah.freesetu.core.protocol.FrameHeader
+import com.manishsubah.freesetu.core.protocol.MAX_UNCONFIRMED_FILES
 import com.manishsubah.freesetu.core.protocol.MessageCodec
 import com.manishsubah.freesetu.core.protocol.Offer
 import com.manishsubah.freesetu.core.protocol.Side
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -52,6 +63,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -65,6 +77,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** The hash of an empty file. */
+private const val EMPTY_SHA_256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 class FileTransferTest {
 
@@ -72,6 +88,7 @@ class FileTransferTest {
     private val sink = MemorySink()
     private val trustedKeys = MutableStateFlow(setOf(tls.phone.fingerprint))
     private val events = Channel<ListenerEvent>(Channel.UNLIMITED)
+    private lateinit var receiver: FileReceiver
     private val offers = ConcurrentLinkedQueue<IncomingOffer>()
 
     // Normal use
@@ -187,7 +204,7 @@ class FileTransferTest {
                 it is SendEvent.Sending && it.progress.doneBytes > 0
             }
             assertTrue(endless.isClosed)
-            assertEquals(failed("endless", ReceiveFailure.Cancelled), awaitFailure())
+            assertEquals(failed("endless", ReceiveFailure.CancelledBySender), awaitFailure())
             // The receiver is free again.
             assertEquals(sent("a.txt"), send(address, smallFile()))
         }
@@ -300,7 +317,7 @@ class FileTransferTest {
             tls.sender().send(listOf(address), tls.laptop.fingerprint, listOf(smallFile(), EndlessFile(Long.MAX_VALUE / 2))).first {
                 it is SendEvent.Sending && it.progress.fileNumber == 2
             }
-            val received = listOf(ReceivedFile("a.txt"), ReceivedFile("endless", ReceiveFailure.Cancelled))
+            val received = listOf(ReceivedFile("a.txt"), ReceivedFile("endless", ReceiveFailure.CancelledBySender))
             assertEquals(ListenerEvent.Finished(received), awaitFailure())
         }
         assertEquals(setOf("a.txt"), sink.saved.keys)
@@ -316,6 +333,79 @@ class FileTransferTest {
     }
 
     /** Android needs about 50 milliseconds to open one file. */
+    /** On Android, saving a small file mostly means waiting for the system. */
+    @Test
+    fun slowSavingDoesNotAddUp() = transferTest {
+        sink.timeToCreate = { 30 }
+        sink.timeToFinish = { 30 }
+        val files = List(100) { smallFile("$it.txt") }
+        val time = withReceiverTimed { assertEquals(sent(*files.map { it.name }.toTypedArray()), send(it, files)) }
+        assertEquals(100, sink.saved.size)
+        // One after the other, it would take 6 seconds.
+        assertTrue(time < 3.seconds, "Took $time")
+    }
+
+    @Test
+    fun eachFileGetsItsOwnResultWhenTheyFinishInAnotherOrder() = transferTest {
+        sink.timeToFinish = { name -> if (name.length == 5) 60 else 1 }
+        sink.cannotFinish = setOf("3.txt", "12.txt")
+        val names = List(20) { "$it.txt" }
+        withReceiver { address ->
+            val expected = names.map { SentFile(it, if (it in sink.cannotFinish) SendProblem.NotSaved else null) }
+            assertEquals(SendOutcome.Done(expected), send(address, names.map(::smallFile)))
+        }
+        val received = names.map { ReceivedFile(it, if (it in sink.cannotFinish) ReceiveFailure.CannotSave else null) }
+        assertEquals(ListenerEvent.Finished(received), lastEvent())
+        assertEquals(names.toSet() - sink.cannotFinish, sink.saved.keys)
+        sink.assertNoOpenFiles()
+    }
+
+    @Test
+    fun aLaterFileThatCannotBeCreatedEndsTheTransfer() = transferTest {
+        sink.cannotCreate = setOf("2.txt")
+        val names = List(5) { "$it.txt" }
+        withReceiver { address ->
+            withTimeout(3.seconds) { send(address, names.map(::smallFile)) }
+            val expected = names.map { ReceivedFile(it, if (it < "2.txt") null else ReceiveFailure.CannotSave) }
+            assertEquals(ListenerEvent.Finished(expected), awaitFailure())
+        }
+        assertEquals(setOf("0.txt", "1.txt"), sink.saved.keys)
+        sink.assertNoOpenFiles()
+    }
+
+    /** It is on the disk, so the user must hear about it. */
+    @Test
+    fun aCompleteFileStaysWhenTheConnectionIsLostBeforeItIsConfirmed() = transferTest {
+        sink.timeToFinish = { 200 }
+        withReceiver { address ->
+            tls.connect(address).use {
+                it.output.write(MessageCodec.encode(offer("a.txt" to 0, "b.txt" to 5)))
+                assertEquals(accepted.toList(), it.input.readExactly(accepted.size).toList())
+                it.output.write(MessageCodec.encode(FileStart(0)) + MessageCodec.encode(FileEnd(EMPTY_SHA_256)) + MessageCodec.encode(FileStart(1)))
+            }
+            val expected = listOf(ReceivedFile("a.txt"), ReceivedFile("b.txt", ReceiveFailure.Interrupted))
+            assertEquals(ListenerEvent.Finished(expected), awaitFailure())
+        }
+        assertEquals(setOf("a.txt"), sink.saved.keys)
+        sink.assertNoOpenFiles()
+    }
+
+    @Test
+    fun aSenderThatDoesNotWaitForConfirmationsIsStopped() = transferTest {
+        sink.timeToFinish = { 500 }
+        val count = MAX_UNCONFIRMED_FILES + 1
+        withReceiver { address ->
+            tls.connect(address).use {
+                it.output.write(MessageCodec.encode(offer(*Array(count + 1) { n -> "$n.txt" to 0L })))
+                assertEquals(accepted.toList(), it.input.readExactly(accepted.size).toList())
+                repeat(count) { n -> it.output.write(MessageCodec.encode(FileStart(n)) + MessageCodec.encode(FileEnd(EMPTY_SHA_256))) }
+                awaitFailure()
+            }
+        }
+        assertEquals(List(MAX_UNCONFIRMED_FILES) { "$it.txt" }.toSet(), sink.saved.keys)
+        sink.assertNoOpenFiles()
+    }
+
     @Test
     fun manyFilesAreOpenedQuickly() = transferTest {
         val files = List(500) { SlowToOpen("$it.txt") }
@@ -327,6 +417,45 @@ class FileTransferTest {
         val time = start.elapsedNow()
         assertTrue(time < 5.seconds, "Took $time")
         assertTrue(files.all { it.isClosed })
+    }
+
+    /** Every file is opened twice: for the offer, and when it is sent. */
+    @Test
+    fun slowOpeningDoesNotAddUpWhileSending() = transferTest {
+        val files = List(100) { SlowToOpen("$it.txt", timeToOpen = 50) }
+        val time = withReceiverTimed { assertEquals(sent(*files.map { it.name }.toTypedArray()), send(it, files)) }
+        assertTrue(files.all { it.isClosed })
+        // One after the other, the second time alone would take 5 seconds.
+        assertTrue(time < 3.seconds, "Took $time")
+    }
+
+    @Test
+    fun aFileThatIsDeletedAfterTheOfferIsReported() = transferTest {
+        val opens = AtomicInteger()
+        val deleted = FileSource {
+            if (opens.incrementAndGet() > 1) throw IOException("The file is gone")
+            MemoryFile("gone.txt", ByteArray(5))
+        }
+        withReceiver { address ->
+            val expected = listOf(SentFile("a.txt"), SentFile("gone.txt", SendProblem.Unreadable), SentFile("b.txt"))
+            val outcome = withTimeout(3.seconds) { send(address, listOf(smallFile(), deleted, smallFile("b.txt"))) }
+            assertEquals(SendOutcome.Done(expected), outcome)
+        }
+        assertEquals(setOf("a.txt", "b.txt"), sink.saved.keys)
+        sink.assertNoOpenFiles()
+    }
+
+    @Test
+    fun filesOpenedAheadAreClosedWhenTheUserCancels() = transferTest {
+        val next = List(20) { SlowToOpen("$it.txt") }
+        withReceiver { address ->
+            val sending = launch { send(address, listOf(EndlessFile(size = 1_000_000_000_000)) + next) }
+            awaitFirstBytes()
+            delay(100.milliseconds)
+            sending.cancelAndJoin()
+        }
+        assertTrue(next.first().opened > 1, "Nothing was opened ahead")
+        assertTrue(next.all { it.isClosed })
     }
 
     @Test
@@ -371,17 +500,288 @@ class FileTransferTest {
         }
     }
 
+    // A sender that leaves, or misbehaves, while the user decides
+
     @Test
-    fun cancellingWhileTheUserDecidesIsReported() = transferTest {
-        val answer = CompletableDeferred<Boolean>()
-        withReceiver(shouldAccept = { answer.await() }) { address ->
+    fun theQuestionClosesWhenTheSenderCancels() = transferTest {
+        val question = Question()
+        withReceiver(shouldAccept = question::ask) { address ->
             tls.sender().send(listOf(address), tls.laptop.fingerprint, listOf(smallFile())).first { it is SendEvent.WaitingForAnswer }
-            answer.complete(true)
-            val failure = assertIs<ListenerEvent.Finished>(awaitFailure()).files.single().failure
-            // The answer can reach a connection that is already closed, and then the reason is lost.
-            assertTrue(failure == ReceiveFailure.Cancelled || failure == ReceiveFailure.Interrupted, "$failure")
+            question.awaitClosed()
+            assertEquals(failed("a.txt", ReceiveFailure.CancelledBySender), awaitFailure())
+            // The receiver is free again.
+            question.answer = true
+            assertEquals(sent("a.txt"), send(address, smallFile()))
+        }
+        assertEquals(1, sink.created)
+    }
+
+    /** For example when the system stops the other app. */
+    @Test
+    fun theQuestionClosesWhenTheConnectionIsLost() = transferTest {
+        val question = Question()
+        withReceiver(shouldAccept = question::ask) { address ->
+            tls.connect(address).use {
+                TransferChannel(it, Side.Sender).send(offer("a.txt" to 5))
+                question.asked.await()
+            }
+            question.awaitClosed()
+            assertEquals(failed("a.txt", ReceiveFailure.Interrupted), awaitFailure())
+        }
+        assertEquals(0, sink.created)
+    }
+
+    /** A reset is ruder than a normal end: Java then closes our own socket too. */
+    @Test
+    fun theQuestionClosesWhenTheConnectionIsReset() = transferTest {
+        val question = Question()
+        withReceiver(shouldAccept = question::ask) { address ->
+            Socket(address.host, address.port).use { rawSocket ->
+                val connection = TlsHandshaker(tls.phone, isTrusted = { true }).secure(rawSocket, TlsRole.Client)
+                connection.greetAsClient()
+                TransferChannel(connection, Side.Sender).send(offer("a.txt" to 5))
+                question.asked.await()
+                rawSocket.setSoLinger(true, 0)
+            }
+            question.awaitClosed()
+            assertEquals(failed("a.txt", ReceiveFailure.Interrupted), withTimeout(3.seconds) { awaitFailure() })
+        }
+        assertEquals(0, sink.created)
+    }
+
+    @Test
+    fun aSenderThatDoesNotWaitForTheAnswerIsRefused() = transferTest {
+        val start = MessageCodec.encode(FileStart(0))
+        val attacks = mapOf(
+            "starts the file" to start + data(5),
+            "sends data" to data(5),
+            "offers again" to MessageCodec.encode(offer("b.txt" to 1)),
+            "answers itself" to MessageCodec.encode(Answer(Decision.Accepted)),
+        )
+        for ((name, bytes) in attacks) {
+            val question = Question()
+            withReceiver(shouldAccept = question::ask) { address ->
+                tls.connect(address).use {
+                    TransferChannel(it, Side.Sender).send(offer("a.txt" to 5))
+                    question.asked.await()
+                    it.output.write(bytes)
+                    question.awaitClosed()
+                    assertTrue(it.isClosedByPeer(), name)
+                }
+                assertEquals(failed("a.txt", ReceiveFailure.Interrupted), awaitFailure(), name)
+            }
+        }
+        assertEquals(0, sink.created)
+    }
+
+    /** The waiting time for the user is long. It must not count for the sender after that. */
+    @Test
+    fun aSenderThatIsSilentAfterTheAnswerIsGivenUp() = transferTest {
+        withReceiver(idleTimeout = 300.milliseconds) { address ->
+            for (startsTheFile in listOf(false, true)) {
+                tls.connect(address).use {
+                    TransferChannel(it, Side.Sender).run {
+                        send(offer("a.txt" to 5))
+                        assertEquals(Answer(Decision.Accepted), receiveMessage())
+                        if (startsTheFile) send(FileStart(0))
+                    }
+                    withTimeout(3.seconds) { assertEquals(failed("a.txt", ReceiveFailure.Interrupted), awaitFailure()) }
+                }
+            }
         }
         sink.assertNothingLeft()
+    }
+
+    @Test
+    fun aDeclinedSenderThatDoesNotLeaveBlocksNobody() = transferTest {
+        var answer = false
+        withReceiver(shouldAccept = { answer }) { address ->
+            tls.connect(address).use {
+                TransferChannel(it, Side.Sender).run {
+                    send(offer("a.txt" to 5))
+                    assertEquals(Answer(Decision.Declined), receiveMessage())
+                }
+                answer = true
+                assertTrue(it.isClosedByPeer())
+                withTimeout(3.seconds) { assertEquals(sent("b.txt"), send(address, smallFile("b.txt"))) }
+            }
+        }
+    }
+
+    // The receiver cancels
+
+    @Test
+    fun theReceiverCanCancelDuringAFile() = transferTest {
+        withReceiver { address ->
+            val endless = EndlessFile()
+            val sending = async { send(address, endless) }
+            awaitFirstBytes()
+            receiver.cancel()
+            withTimeout(3.seconds) {
+                assertEquals(failed("endless", ReceiveFailure.CancelledByReceiver), awaitFailure())
+                assertEquals(notSent("endless", SendProblem.CancelledByReceiver), sending.await())
+            }
+            assertTrue(endless.isClosed)
+            // Both are free again.
+            assertEquals(sent("a.txt"), send(address, smallFile()))
+        }
+        assertEquals(setOf("a.txt"), sink.saved.keys)
+        assertEquals(2, sink.created)
+    }
+
+    @Test
+    fun savedFilesStayWhenTheReceiverCancels() = transferTest {
+        withReceiver { address ->
+            val sending = async { send(address, listOf(smallFile(), EndlessFile(size = 1_000_000_000_000), smallFile("b.txt"))) }
+            while (sink.saved.isEmpty()) delay(10.milliseconds)
+            awaitFirstBytes()
+            receiver.cancel()
+            val cancelled = SendProblem.CancelledByReceiver
+            val expected = listOf(SentFile("a.txt"), SentFile("endless", cancelled), SentFile("b.txt", cancelled))
+            assertEquals(SendOutcome.Done(expected), withTimeout(3.seconds) { sending.await() })
+        }
+        assertEquals(setOf("a.txt"), sink.saved.keys)
+    }
+
+    /** The sender neither sends nor listens, so our message changes nothing. */
+    @Test
+    fun theReceiverCanCancelWhileTheSenderIsFrozen() = transferTest {
+        withReceiver { address ->
+            tls.connect(address).use {
+                TransferChannel(it, Side.Sender).run {
+                    send(offer("a.txt" to 5))
+                    receiveMessage()
+                    send(FileStart(0))
+                    sendData("hel".encodeToByteArray(), 3)
+                }
+                while (events.receive() !is ListenerEvent.Receiving) continue
+                receiver.cancel()
+                withTimeout(3.seconds) {
+                    assertEquals(failed("a.txt", ReceiveFailure.CancelledByReceiver), awaitFailure())
+                }
+                withTimeout(3.seconds) { while (send(address, smallFile("b.txt")) != sent("b.txt")) delay(50.milliseconds) }
+            }
+        }
+        assertEquals(setOf("b.txt"), sink.saved.keys)
+    }
+
+    /** Its data is still on the way while our message arrives. A connection that closes too early would lose it. */
+    @Test
+    fun aSlowSenderStillHearsThatTheReceiverCancelled() = transferTest {
+        withReceiver { address ->
+            tls.connect(address).use {
+                TransferChannel(it, Side.Sender).run {
+                    send(offer("a.txt" to Long.MAX_VALUE))
+                    receiveMessage()
+                    send(FileStart(0))
+                    while (events.receive() !is ListenerEvent.Receiving) continue
+                    receiver.cancel()
+                    repeat(5) {
+                        sendData(ByteArray(CHUNK_SIZE), CHUNK_SIZE)
+                        delay(20.milliseconds)
+                    }
+                    assertEquals(Cancel, receiveMessage())
+                    assertEquals(failed("a.txt", ReceiveFailure.CancelledByReceiver), awaitFailure())
+                }
+            }
+        }
+        sink.assertNothingLeft()
+    }
+
+    @Test
+    fun cancellingWithoutATransferChangesNothing() = transferTest {
+        withReceiver { address ->
+            receiver.cancel()
+            assertEquals(sent("a.txt"), send(address, smallFile()))
+            receiver.cancel()
+            assertEquals(sent("b.txt"), send(address, smallFile("b.txt")))
+        }
+    }
+
+    /** Between files, during a file, before the first one, after the last one: any moment must be safe. */
+    @Test
+    fun cancellingAtAnyMomentLeavesBothSidesReady() = transferTest {
+        val random = Random(seed = 8)
+        val content = random.nextBytes(200_000)
+        sink.timeToCreate = { 2 }
+        sink.timeToFinish = { 5 }
+        withReceiver { address ->
+            repeat(40) { round ->
+                val names = List(20) { "$round-$it" }
+                val sending = async { send(address, names.map { MemoryFile(it, content) }) }
+                delay(random.nextLong(60).milliseconds)
+                if (random.nextBoolean()) {
+                    receiver.cancel()
+                    val files = assertIs<SendOutcome.Done>(withTimeout(3.seconds) { sending.await() }).files
+                    // Whatever the sender calls sent is really there.
+                    files.filter { it.problem == null }.forEach { assertTrue(it.name in sink.saved, it.name) }
+                } else {
+                    withTimeout(3.seconds) { sending.cancelAndJoin() }
+                }
+                // The receiver may need a moment to notice that the sender is gone.
+                withTimeout(3.seconds) { while (send(address, smallFile("ok$round")) != sent("ok$round")) delay(5.milliseconds) }
+                sink.saved.clear()
+            }
+        }
+        sink.assertNoOpenFiles()
+    }
+
+    // A receiver that misbehaves
+
+    @Test
+    fun aReceiverThatBreaksTheRulesGetsNoMoreData() = transferTest {
+        val accept = MessageCodec.encode(Answer(Decision.Accepted))
+        val attacks = mapOf(
+            "cancels instead of answering" to MessageCodec.encode(Cancel),
+            "confirms a file that it does not have yet" to accept + MessageCodec.encode(FileResult(isSaved = true)),
+            "sends a file of its own" to accept + MessageCodec.encode(FileStart(0)),
+            "sends data" to accept + data(5),
+            "sends an unknown type" to accept + byteArrayOf(99, 0, 0, 0, 1, 0),
+        )
+        for ((name, bytes) in attacks) {
+            tls.withServer(onConnection = {
+                it.greetAsServer()
+                TransferChannel(it, Side.Receiver).receiveMessage()
+                it.output.write(bytes)
+                TransferChannel(it, Side.Receiver).skipUntilClosed()
+            }) { address ->
+                val outcome = withTimeout(3.seconds) { send(address, EndlessFile()) }
+                assertEquals(notSent("endless", SendProblem.Interrupted), outcome, name)
+            }
+        }
+    }
+
+    @Test
+    fun aReceiverThatNeverConfirmsIsGivenUp() = transferTest {
+        var complete = 0
+        tls.withServer(onConnection = {
+            it.greetAsServer()
+            TransferChannel(it, Side.Receiver).run {
+                receiveMessage()
+                send(Answer(Decision.Accepted))
+                try {
+                    while (true) if ((receive() as? Incoming.Control)?.message is FileEnd) complete++
+                } catch (_: IOException) {
+                    // The sender has given up.
+                }
+            }
+        }) { address ->
+            val files = List(20) { smallFile("$it.txt") }
+            val events = tls.sender(idleTimeout = 300.milliseconds).send(listOf(address), tls.laptop.fingerprint, files)
+            val last = withTimeout(3.seconds) { events.last() }
+            assertEquals(SendEvent.Finished(SendOutcome.Done(files.map { SentFile(it.name, SendProblem.Interrupted) })), last)
+        }
+        assertEquals(MAX_UNCONFIRMED_FILES, complete)
+    }
+
+    /** During a long file, the receiver has nothing to say. That is not a problem. */
+    @Test
+    fun aLongFileIsNotGivenUp() = transferTest {
+        withReceiver { address ->
+            val file = SlowFile("film.mp4", ByteArray(60 * CHUNK_SIZE))
+            val events = tls.sender(idleTimeout = 200.milliseconds).send(listOf(address), tls.laptop.fingerprint, listOf(file))
+            assertEquals(SendEvent.Finished(sent("film.mp4")), events.last())
+        }
     }
 
     // A device that is removed while it is connected
@@ -407,6 +807,8 @@ class FileTransferTest {
             try {
                 awaitCancellation()
             } finally {
+                // Slow enough that the connection is always gone first.
+                withContext(NonCancellable) { delay(200.milliseconds) }
                 takenAway.complete(Unit)
             }
         }
@@ -418,6 +820,8 @@ class FileTransferTest {
                 takenAway.await()
                 sending.await()
             }
+            // The user removed the device, so there is nothing to report.
+            assertNull(withTimeoutOrNull(300.milliseconds) { events.receive() })
         }
         assertEquals(0, sink.created)
     }
@@ -536,8 +940,8 @@ class FileTransferTest {
     fun anAppWithTheOldProtocolIsRefused() = transferTest {
         withReceiver { address ->
             tls.connectWithoutGreeting(address).use {
-                it.output.write(1)
-                assertEquals(2, it.input.read())
+                it.output.write(2)
+                assertEquals(3, it.input.read())
                 assertTrue(it.isClosedByPeer())
             }
         }
@@ -578,6 +982,10 @@ class FileTransferTest {
 
     private fun offer(vararg files: Pair<String, Long>) =
         Offer(files.map { (name, size) -> FileOffer(SafeFileName.from(name), size) })
+
+    private val accepted = MessageCodec.encode(Answer(Decision.Accepted))
+
+    private fun InputStream.readExactly(count: Int) = ByteArray(count).also { DataInputStream(this).readFully(it) }
 
     private fun data(length: Int) = FrameHeader.forFileData(length).toBytes() + ByteArray(length)
 
@@ -623,10 +1031,11 @@ class FileTransferTest {
 
     private suspend fun withReceiver(
         decisionTimeout: Duration = 10.seconds,
+        idleTimeout: Duration = 10.seconds,
         shouldAccept: suspend (IncomingOffer) -> Boolean = { true },
         test: suspend (PeerAddress) -> Unit,
     ) {
-        val receiver = FileReceiver(sink, trustedKeys, { offers += it; shouldAccept(it) }, { events.send(it) }, decisionTimeout)
+        receiver = FileReceiver(sink, trustedKeys, { offers += it; shouldAccept(it) }, { events.send(it) }, decisionTimeout, idleTimeout)
         tls.withServer(onConnection = { it.greetAsServer(); receiver.receiveFrom(it) }, test = test)
     }
 
@@ -638,6 +1047,24 @@ class FileTransferTest {
 
     private fun transferTest(block: suspend CoroutineScope.() -> Unit) = runBlocking {
         withContext(Dispatchers.IO) { withTimeout(20.seconds, block) }
+    }
+
+    /** Stays open until [answer] is set before it is asked, or until it is taken away. */
+    private class Question {
+        val asked = CompletableDeferred<Unit>()
+        private val closed = CompletableDeferred<Unit>()
+        @Volatile var answer: Boolean? = null
+
+        suspend fun ask(@Suppress("UNUSED_PARAMETER") offer: IncomingOffer): Boolean {
+            asked.complete(Unit)
+            return try {
+                answer ?: awaitCancellation()
+            } finally {
+                closed.complete(Unit)
+            }
+        }
+
+        suspend fun awaitClosed() = withTimeout(3.seconds) { closed.await() }
     }
 
     /** Takes about 0.3 seconds, so there is progress to report for each file. */
@@ -652,15 +1079,19 @@ class FileTransferTest {
         }
     }
 
-    private class SlowToOpen(val name: String) : FileSource {
-        @Volatile var isClosed = false
+    private class SlowToOpen(val name: String, private val timeToOpen: Long = 20) : FileSource {
+        private val opens = AtomicInteger()
+        private val closes = AtomicInteger()
+        val opened: Int get() = opens.get()
+        val isClosed: Boolean get() = opened > 0 && closes.get() == opened
 
         override fun open(): OpenFile {
-            Thread.sleep(20)
+            Thread.sleep(timeToOpen)
+            opens.incrementAndGet()
             val file = MemoryFile(name, ByteArray(5))
             return object : OpenFile by file {
                 override fun close() {
-                    isClosed = true
+                    closes.incrementAndGet()
                 }
             }
         }
@@ -689,24 +1120,32 @@ class FileTransferTest {
     }
 
     private class MemorySink : FileSink {
-        val saved = mutableMapOf<String, ByteArray>()
+        val saved: MutableMap<String, ByteArray> = ConcurrentHashMap()
         private val open = ConcurrentLinkedQueue<IncomingFile>()
-        @Volatile var created = 0
+        private val creations = AtomicInteger()
+        val created: Int get() = creations.get()
+        @Volatile var timeToCreate = { 0L }
+        @Volatile var timeToFinish: (String) -> Long = { 0L }
+        @Volatile var cannotFinish = emptySet<String>()
+        @Volatile var cannotCreate = emptySet<String>()
         @Volatile var hasSpace = true
         @Volatile var canCreate = true
         @Volatile var failAfterBytes = Int.MAX_VALUE
 
         fun assertNothingLeft() {
-            assertEquals(emptySet(), saved.keys)
-            assertTrue(open.isEmpty(), "A partial file was not deleted")
+            assertEquals(emptySet<String>(), saved.keys)
+            assertNoOpenFiles()
         }
+
+        fun assertNoOpenFiles() = assertTrue(open.isEmpty(), "A partial file was not deleted")
 
         // The endless file only tests cancelling, so its size does not matter here.
         override fun hasSpaceFor(size: Long) = hasSpace
 
         override fun create(name: SafeFileName): IncomingFile {
-            if (!canCreate) throw IOException("Cannot write here")
-            created++
+            if (!canCreate || name.value in cannotCreate) throw IOException("Cannot write here")
+            creations.incrementAndGet()
+            Thread.sleep(timeToCreate())
             return object : IncomingFile {
                 private val content = ByteArrayOutputStream()
                 private var written = 0L
@@ -715,7 +1154,12 @@ class FileTransferTest {
                     if (written > failAfterBytes) throw IOException("Disk full")
                     if (name.value != "endless") content.write(buffer, 0, count)
                 }
-                override fun finish() = name.also { saved[name.value] = content.toByteArray() }
+                override fun finish(): SafeFileName {
+                    Thread.sleep(timeToFinish(name.value))
+                    if (name.value in cannotFinish) throw IOException("Cannot save")
+                    saved[name.value] = content.toByteArray()
+                    return name
+                }
                 override fun close() {
                     open.remove(this)
                 }

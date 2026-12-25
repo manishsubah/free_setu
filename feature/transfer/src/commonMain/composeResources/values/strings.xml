@@ -1,6 +1,22 @@
 <resources>
     <string name="progress">%1$s of %2$s</string>
     <string name="file_number">File %1$d of %2$d</string>
+    <string name="speed">%1$s/s</string>
+    <string name="speed_and_time_left">%1$s, %2$s</string>
+    <string name="few_seconds_left">a few seconds left</string>
+    <plurals name="seconds_left">
+        <item quantity="one">about %1$d second left</item>
+        <item quantity="other">about %1$d seconds left</item>
+    </plurals>
+    <plurals name="minutes_left">
+        <item quantity="one">about %1$d minute left</item>
+        <item quantity="other">about %1$d minutes left</item>
+    </plurals>
+    <plurals name="hours_left">
+        <item quantity="one">about %1$d hour left</item>
+        <item quantity="other">about %1$d hours left</item>
+    </plurals>
+    <string name="over_a_day_left">more than a day left</string>
     <string name="file_interrupted">Stopped before it finished</string>
 
     <string name="try_again">Try again</string>
@@ -33,6 +49,7 @@
     <string name="send_no_space">The other device does not have enough free space.</string>
     <string name="send_unreadable">Could not be read, or it changed while it was being sent. Copy it to this device and try again.</string>
     <string name="send_not_saved">The other device could not save it. Try again.</string>
+    <string name="send_cancelled_there">Cancelled on the other device</string>
     <string name="send_title">Send to %1$s</string>
     <string name="send_help">Choose files. The other device asks before it saves them.</string>
     <string name="send_unreachable">No answer. Open Free Setu on the other device and keep it on the screen. Check that both devices are on the same Wi-Fi. If the other device is still not marked as nearby on the Devices screen, pair again.</string>
@@ -59,6 +76,7 @@
     <string name="nothing_saved">Nothing was saved.</string>
     <string name="file_saved">Saved</string>
     <string name="receive_cancelled">Cancelled by the sender</string>
+    <string name="receive_cancelled_here">You cancelled</string>
     <string name="receive_unreadable">The sender could not read it</string>
     <string name="receive_damaged">Damaged on the way</string>
     <string name="receive_no_space">Not enough free space</string>

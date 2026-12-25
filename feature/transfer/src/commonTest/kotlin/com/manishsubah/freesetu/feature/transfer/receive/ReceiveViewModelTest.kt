@@ -12,6 +12,7 @@ import com.manishsubah.freesetu.core.domain.ReceiveFailure
 import com.manishsubah.freesetu.core.domain.ReceivedFile
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import com.manishsubah.freesetu.core.domain.TransferProgress
+import com.manishsubah.freesetu.feature.transfer.speed.TransferSpeed
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -21,6 +22,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -29,6 +31,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -39,11 +42,12 @@ class ReceiveViewModelTest {
 
     private val phoneKey = KeyFingerprint("b".repeat(64))
     private val strangerKey = KeyFingerprint("c".repeat(64))
+    private val scheduler = TestCoroutineScheduler()
     private val listener = FakeListener()
     private val pairedDevices = FakePairedDevices()
 
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
@@ -68,7 +72,7 @@ class ReceiveViewModelTest {
     /** Otherwise a paired phone that connects at once would be refused. */
     @Test
     fun doesNotListenBeforeThePairedDevicesAreKnown() {
-        ReceiveViewModel(listener, pairedDevices)
+        ReceiveViewModel(listener, pairedDevices, scheduler.timeSource)
         assertFalse(listener.isListening)
         pairedDevices.send(setOf(phoneKey))
         assertTrue(listener.isListening)
@@ -83,7 +87,7 @@ class ReceiveViewModelTest {
 
     @Test
     fun aListThatNeverLoadsDoesNotStopReceiving() {
-        ReceiveViewModel(listener, pairedDevices)
+        ReceiveViewModel(listener, pairedDevices, scheduler.timeSource)
         pairedDevices.fail()
         assertTrue(listener.isListening)
         assertFalse(listener.isTrusted(phoneKey))
@@ -91,7 +95,7 @@ class ReceiveViewModelTest {
 
     @Test
     fun showsWhenListeningFails() {
-        val viewModel = ReceiveViewModel(listener, pairedDevices)
+        val viewModel = ReceiveViewModel(listener, pairedDevices, scheduler.timeSource)
         pairedDevices.send()
         assertEquals(ReceiveUiState.Starting, viewModel.state.value)
         listener.fail()
@@ -151,7 +155,7 @@ class ReceiveViewModelTest {
 
     @Test
     fun startsWhenTheUserAllowsIt() {
-        val viewModel = ReceiveViewModel(listener, pairedDevices)
+        val viewModel = ReceiveViewModel(listener, pairedDevices, scheduler.timeSource)
         pairedDevices.send()
         listener.send(ListenerEvent.NotAllowed)
         assertEquals(ReceiveUiState.NotAllowed, viewModel.state.value)
@@ -175,9 +179,56 @@ class ReceiveViewModelTest {
         }
     }
 
+    /** Losing the Wi-Fi is exactly when nothing moves any more, so that event must not stop the measuring. */
+    @Test
+    fun showsTheSpeedAndNoticesWhenTheNetworkIsGone() {
+        val viewModel = listeningViewModel()
+        reportReceived(0)
+        scheduler.advanceTimeBy(2.seconds)
+        reportReceived(200)
+        assertEquals(TransferSpeed(100, timeLeft = 8.seconds), viewModel.speed())
+
+        listener.send(ListenerEvent.NetworkChanged(isOnNetwork = false))
+        scheduler.advanceTimeBy(10.seconds)
+        assertEquals(TransferSpeed(0, timeLeft = null), viewModel.speed())
+        assertFalse(viewModel.listening().isOnNetwork)
+    }
+
+    @Test
+    fun theNextTransferStartsMeasuringAgain() {
+        val viewModel = listeningViewModel()
+        reportReceived(0)
+        scheduler.advanceTimeBy(2.seconds)
+        reportReceived(200)
+        val finished = listOf(ReceivedFile("a.txt"))
+        listener.send(ListenerEvent.Finished(finished))
+        scheduler.advanceTimeBy(10.seconds)
+        assertEquals(ReceiveStatus.Finished(finished), viewModel.listening().transfer)
+
+        reportReceived(0)
+        assertNull(viewModel.speed())
+    }
+
+    @Test
+    fun cancellingStopsTheTransferAndShowsWhatHappened() {
+        val viewModel = listeningViewModel()
+        reportReceived(100)
+        viewModel.onCancel()
+        assertEquals(1, listener.cancelled)
+
+        val files = listOf(ReceivedFile("a.txt", ReceiveFailure.CancelledByReceiver))
+        listener.send(ListenerEvent.Finished(files))
+        assertEquals(ReceiveStatus.Finished(files), viewModel.listening().transfer)
+    }
+
+    private fun reportReceived(bytes: Long) =
+        listener.send(ListenerEvent.Receiving(TransferProgress("a.txt", 1, 1, doneBytes = bytes, totalBytes = 1000)))
+
+    private fun ReceiveViewModel.speed() = assertIs<ReceiveStatus.Receiving>(listening().transfer).speed
+
     private fun offer(name: String) = IncomingOffer(phoneKey, listOf(FileOffer(SafeFileName.from(name), size = 5)))
 
-    private fun listeningViewModel(paired: Set<KeyFingerprint> = emptySet()) = ReceiveViewModel(listener, pairedDevices).also {
+    private fun listeningViewModel(paired: Set<KeyFingerprint> = emptySet()) = ReceiveViewModel(listener, pairedDevices, scheduler.timeSource).also {
         pairedDevices.send(paired)
         listener.send(ListenerEvent.Ready(port = 48620))
     }
@@ -200,6 +251,13 @@ class ReceiveViewModelTest {
             this.trustedKeys = trustedKeys
             this.shouldAccept = shouldAccept
             return events.receiveAsFlow()
+        }
+
+        var cancelled = 0
+            private set
+
+        override fun cancelReceiving() {
+            cancelled++
         }
 
         fun send(event: ListenerEvent) {

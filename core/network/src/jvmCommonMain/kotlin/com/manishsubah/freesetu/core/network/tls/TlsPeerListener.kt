@@ -41,12 +41,14 @@ class TlsPeerListener(
     @Volatile var openPort: Int? = null
         private set
 
+    @Volatile private var receiver: FileReceiver? = null
+
     override fun listen(
         trustedKeys: StateFlow<Set<KeyFingerprint>>,
         shouldAccept: suspend (IncomingOffer) -> Boolean,
     ): Flow<ListenerEvent> = channelFlow {
         access.onEach { isAllowed -> if (!isAllowed) send(ListenerEvent.NotAllowed) }.first { it }
-        val receiver = FileReceiver(sink, trustedKeys, shouldAccept, onEvent = { send(it) })
+        val receiver = FileReceiver(sink, trustedKeys, shouldAccept, onEvent = { send(it) }).also { this@TlsPeerListener.receiver = it }
         openServer(isTrusted = { it in trustedKeys.value }).use { server ->
             openPort = server.port
             try {
@@ -61,6 +63,10 @@ class TlsPeerListener(
             }
         }
     }.flowOn(ioDispatcher)
+
+    override fun cancelReceiving() {
+        receiver?.cancel()
+    }
 
     /** collectLatest takes the old announcement back before it makes a new one. */
     private suspend fun ProducerScope<ListenerEvent>.followNetwork(port: Int) = watchAddresses().collectLatest { addresses ->

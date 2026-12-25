@@ -8,7 +8,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
 import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
+import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.feature.transfer.resources.Res
+import com.manishsubah.freesetu.feature.transfer.resources.cancel
 import com.manishsubah.freesetu.feature.transfer.resources.listen_failed
 import com.manishsubah.freesetu.feature.transfer.resources.no_network
 import com.manishsubah.freesetu.feature.transfer.resources.receive_title
@@ -27,12 +29,12 @@ fun ReceiveSection(viewModel: ReceiveViewModel) {
         ReceiveUiState.Failed -> ErrorMessage(stringResource(Res.string.listen_failed))
         // The Devices screen asks for the permission, because the search needs the same one.
         ReceiveUiState.NotAllowed -> Unit
-        is ReceiveUiState.Listening -> ListeningContent(current)
+        is ReceiveUiState.Listening -> ListeningContent(current, onCancel = viewModel::onCancel)
     }
 }
 
 @Composable
-private fun ListeningContent(state: ReceiveUiState.Listening) {
+private fun ListeningContent(state: ReceiveUiState.Listening, onCancel: () -> Unit) {
     val transfer = state.transfer
     if (transfer is ReceiveStatus.Receiving) {
         Text(
@@ -40,7 +42,8 @@ private fun ListeningContent(state: ReceiveUiState.Listening) {
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        TransferProgressBar(transfer.progress)
+        TransferProgressBar(transfer.progress, transfer.speed)
+        SecondaryButton(stringResource(Res.string.cancel), onCancel)
         return
     }
 

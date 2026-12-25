@@ -14,8 +14,16 @@ import com.manishsubah.freesetu.core.protocol.FileEnd
 import com.manishsubah.freesetu.core.protocol.FileResult
 import com.manishsubah.freesetu.core.protocol.FileStart
 import com.manishsubah.freesetu.core.protocol.FileUnreadable
+import com.manishsubah.freesetu.core.protocol.Message
 import com.manishsubah.freesetu.core.protocol.Offer
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+
+/** On Android, creating a file takes some milliseconds. This many are ready before their data arrives. */
+private const val FILES_CREATED_AHEAD = 4
 
 /** Receives the files of one accepted offer. A file that fails does not stop the others. */
 internal class IncomingTransfer(
@@ -24,44 +32,84 @@ internal class IncomingTransfer(
     private val sink: FileSink,
     private val onEvent: suspend (ListenerEvent) -> Unit,
 ) {
-    private val finished = mutableListOf<ReceivedFile>()
+    private val files = mutableListOf<SavingFile>()
+    private val complete = Channel<SavingFile>(Channel.UNLIMITED)
     private val throttle = ProgressThrottle()
     private var bytesBefore = 0L
 
-    /** Returns what happened to every file of the offer, in the same order. */
-    suspend fun receive(firstFile: IncomingFile): List<ReceivedFile> {
+    /** Whether [cancel] was called. */
+    @Volatile var isCancelled = false
+        private set
+
+    /** Tells the sender to stop. After that, [receive] accepts no more data. */
+    fun cancel() {
+        isCancelled = true
+        channel.cancel()
+    }
+
+    /**
+     * Returns what happened to every file of the offer, in the same order. The first message comes from
+     * [awaitFirstMessage], because somebody has already started to read it.
+     */
+    suspend fun receive(firstFile: IncomingFile, awaitFirstMessage: suspend () -> Message): List<ReceivedFile> = coroutineScope {
+        launch { confirmFiles() }
         val reasonForTheRest = try {
             channel.send(Answer(Decision.Accepted))
-            receiveFiles(firstFile)
+            prepareFiles(firstFile, untilIndex = FILES_CREATED_AHEAD)
+            receiveFiles(firstFile, awaitFirstMessage())
             ReceiveFailure.Interrupted
         } catch (_: CancelledBySenderException) {
-            ReceiveFailure.Cancelled
+            ReceiveFailure.CancelledBySender
         } catch (_: SinkException) {
             ReceiveFailure.CannotSave
         } catch (_: IOException) {
-            ReceiveFailure.Interrupted
+            if (isCancelled) ReceiveFailure.CancelledByReceiver else ReceiveFailure.Interrupted
         }
-        return finished + offer.files.drop(finished.size).map { ReceivedFile(it.name.value, reasonForTheRest) }
+        complete.close()
+        // Complete files have already ended, so this only stops the others.
+        files.forEach { it.end(reasonForTheRest) }
+        files.map { it.awaitResult() } +
+            offer.files.drop(files.size).map { ReceivedFile(it.name.value, reasonForTheRest) }
     }
 
-    private suspend fun receiveFiles(firstFile: IncomingFile) {
+    private fun CoroutineScope.prepareFiles(firstFile: IncomingFile, untilIndex: Int) {
+        for (index in files.size..untilIndex.coerceAtMost(offer.files.lastIndex)) {
+            val name = offer.files[index].name
+            files += SavingFile(this, name.value) { if (index == 0) firstFile else sink.create(name) }
+        }
+    }
+
+    /** Runs next to [receiveFiles], so a file that is slow to save does not hold up the next ones. */
+    private suspend fun confirmFiles() {
+        for (file in complete) {
+            val result = file.awaitResult()
+            try {
+                channel.send(FileResult(isSaved = result.failure == null))
+            } catch (_: IOException) {
+                // The transfer is over. That does not change what happened to this file, and the next read will notice.
+            }
+        }
+    }
+
+    private suspend fun CoroutineScope.receiveFiles(firstFile: IncomingFile, firstMessage: Message) {
+        var message = firstMessage
         while (true) {
-            when (val message = channel.receiveMessage()) {
+            when (message) {
                 is FileStart -> {
-                    val offered = offer.files[message.index]
-                    val file = if (message.index == 0) firstFile else saving { sink.create(offered.name) }
-                    finished += file.use { receiveFile(it, message.index) }
-                    bytesBefore += offered.size
+                    prepareFiles(firstFile, untilIndex = message.index + FILES_CREATED_AHEAD)
+                    receiveFile(message.index)
+                    bytesBefore += offer.files[message.index].size
                 }
                 Complete -> return
                 Cancel -> throw CancelledBySenderException()
                 else -> throw IOException("Unexpected message")
             }
+            message = channel.receiveMessage()
         }
     }
 
-    private suspend fun receiveFile(file: IncomingFile, index: Int): ReceivedFile {
-        val name = offer.files[index].name.value
+    private suspend fun receiveFile(index: Int) {
+        val file = saving { files[index].awaitOpened() }
         val hash = FileHash()
         var received = 0L
         report(index, received, isFirst = index == 0)
@@ -74,31 +122,17 @@ internal class IncomingTransfer(
                     report(index, received)
                 }
                 is Incoming.Control -> when (val message = incoming.message) {
-                    is FileEnd -> return finish(file, name, isIntact = message.sha256 == hash.finish())
-                    FileUnreadable -> return ReceivedFile(name, ReceiveFailure.Unreadable)
+                    is FileEnd -> {
+                        files[index].end(if (message.sha256 == hash.finish()) null else ReceiveFailure.Damaged)
+                        complete.send(files[index])
+                        return
+                    }
+                    FileUnreadable -> return files[index].end(ReceiveFailure.Unreadable)
                     Cancel -> throw CancelledBySenderException()
                     else -> throw IOException("Unexpected message")
                 }
             }
         }
-    }
-
-    private fun finish(file: IncomingFile, name: String, isIntact: Boolean): ReceivedFile {
-        val result = if (isIntact) {
-            try {
-                ReceivedFile(file.finish().value)
-            } catch (_: IOException) {
-                ReceivedFile(name, ReceiveFailure.CannotSave)
-            }
-        } else {
-            ReceivedFile(name, ReceiveFailure.Damaged)
-        }
-        try {
-            channel.send(FileResult(isSaved = result.failure == null))
-        } catch (_: IOException) {
-            // The sender left early. That does not change what happened to this file, and the next read will notice.
-        }
-        return result
     }
 
     private suspend fun report(index: Int, received: Long, isFirst: Boolean = false) {

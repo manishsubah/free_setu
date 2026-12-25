@@ -8,10 +8,12 @@ import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.SendEvent
 import com.manishsubah.freesetu.core.domain.SendOutcome
 import com.manishsubah.freesetu.core.domain.SendProblem
+import com.manishsubah.freesetu.core.network.tls.IDLE_TIMEOUT
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.network.tls.TlsPeerConnector
 import com.manishsubah.freesetu.core.protocol.Side
 import java.io.IOException
+import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -20,11 +22,12 @@ import kotlinx.coroutines.flow.flowOn
 class TlsFileSender(
     private val connector: TlsPeerConnector,
     private val ioDispatcher: CoroutineDispatcher,
+    private val idleTimeout: Duration = IDLE_TIMEOUT,
 ) : FileSender {
 
     override fun send(addresses: List<PeerAddress>, trustedPeer: KeyFingerprint, files: List<FileSource>): Flow<SendEvent> =
         channelFlow {
-            val transfer = OutgoingTransfer.prepare(files, onEvent = { send(it) })
+            val transfer = OutgoingTransfer.prepare(files, idleTimeout, onEvent = { send(it) })
             val outcome = if (transfer.isEmpty) {
                 SendOutcome.Done(transfer.results(SendProblem.Unreadable))
             } else {

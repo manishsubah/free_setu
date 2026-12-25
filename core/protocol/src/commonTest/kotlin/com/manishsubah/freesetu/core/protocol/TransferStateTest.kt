@@ -7,7 +7,6 @@ import com.manishsubah.freesetu.core.protocol.TransferState.BetweenFiles
 import com.manishsubah.freesetu.core.protocol.TransferState.Ended
 import com.manishsubah.freesetu.core.protocol.TransferState.InFile
 import com.manishsubah.freesetu.core.protocol.TransferState.WaitingForAnswer
-import com.manishsubah.freesetu.core.protocol.TransferState.WaitingForResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -31,10 +30,11 @@ class TransferStateTest {
         step(InFile(offer, 0, 0)) { after(FileStart(0), Side.Sender) }
         step(InFile(offer, 0, 3)) { afterFileData(3) }
         step(InFile(offer, 0, 5)) { afterFileData(2) }
-        step(WaitingForResult(offer, 0)) { after(fileEnd, Side.Sender) }
-        step(BetweenFiles(offer, 1)) { after(fileResult, Side.Receiver) }
-        step(InFile(offer, 1, 0)) { after(FileStart(1), Side.Sender) }
-        step(WaitingForResult(offer, 1)) { after(fileEnd, Side.Sender) }
+        step(BetweenFiles(offer, 1, unconfirmed = 1)) { after(fileEnd, Side.Sender) }
+        step(InFile(offer, 1, 0, unconfirmed = 1)) { after(FileStart(1), Side.Sender) }
+        // The first file is confirmed while the second one is on its way.
+        step(InFile(offer, 1, 0)) { after(fileResult, Side.Receiver) }
+        step(BetweenFiles(offer, 2, unconfirmed = 1)) { after(fileEnd, Side.Sender) }
         step(BetweenFiles(offer, 2)) { after(FileResult(isSaved = false), Side.Receiver) }
         step(Ended) { after(Complete, Side.Sender) }
     }
@@ -53,7 +53,10 @@ class TransferStateTest {
             InFile(offer, 0, 4) to listOf(FileUnreadable, Cancel),
             InFile(offer, 0, 5) to listOf(fileEnd, FileUnreadable, Cancel),
             InFile(offer, 1, 0) to listOf(fileEnd, FileUnreadable, Cancel),
-            WaitingForResult(offer, 0) to listOf(fileResult, Cancel),
+            BetweenFiles(offer, 1, unconfirmed = 1) to listOf(FileStart(1), fileResult, Cancel),
+            BetweenFiles(offer, 1, MAX_UNCONFIRMED_FILES) to listOf(fileResult, Cancel),
+            BetweenFiles(offer, 2, unconfirmed = 1) to listOf(fileResult, Cancel),
+            InFile(offer, 1, 0, unconfirmed = 1) to listOf(fileEnd, FileUnreadable, fileResult, Cancel),
             Ended to emptyList(),
         )
         val messages = listOf(offer, accepted, fileEnd, fileResult, FileUnreadable, Complete, Cancel) +
@@ -61,7 +64,12 @@ class TransferStateTest {
         val fromReceiver = refusals + accepted + fileResult
 
         for ((state, expected) in allowed) for (message in messages) for (side in Side.entries) {
-            val isRightSide = side == if (message in fromReceiver) Side.Receiver else Side.Sender
+            val isRightSide = when (message) {
+                // While the receiver decides, it says no with an answer.
+                Cancel -> side == Side.Sender || state !is WaitingForAnswer
+                in fromReceiver -> side == Side.Receiver
+                else -> side == Side.Sender
+            }
             val case = "$message from $side in $state"
             if (message in expected && isRightSide) {
                 state.after(message, side)
@@ -79,8 +87,19 @@ class TransferStateTest {
     }
 
     @Test
+    fun bothSidesCanCancelARunningTransfer() {
+        for (side in Side.entries) {
+            listOf(BetweenFiles(offer, 0), InFile(offer, 0, 3), BetweenFiles(offer, 2, unconfirmed = 2)).forEach {
+                assertEquals(Ended, it.after(Cancel, side), "$side in $it")
+            }
+        }
+    }
+
+    @Test
     fun anUnreadableFileIsSkipped() {
         assertEquals(BetweenFiles(offer, 1), InFile(offer, 0, 3).after(FileUnreadable, Side.Sender))
+        // The receiver has nothing to confirm for it.
+        assertEquals(BetweenFiles(offer, 2, 1), InFile(offer, 1, 0, unconfirmed = 1).after(FileUnreadable, Side.Sender))
     }
 
     @Test
@@ -92,7 +111,7 @@ class TransferStateTest {
 
     @Test
     fun fileDataIsRefusedOutsideAFile() {
-        listOf(BeforeOffer, WaitingForAnswer(offer), BetweenFiles(offer, 0), WaitingForResult(offer, 0), Ended).forEach {
+        listOf(BeforeOffer, WaitingForAnswer(offer), BetweenFiles(offer, 0), BetweenFiles(offer, 1, unconfirmed = 1), Ended).forEach {
             assertFailsWith<ProtocolException>("$it") { it.afterFileData(1) }
         }
     }

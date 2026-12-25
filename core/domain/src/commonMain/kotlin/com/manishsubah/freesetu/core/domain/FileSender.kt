@@ -55,6 +55,9 @@ enum class SendProblem {
 
     /** The connection was lost first. */
     Interrupted,
+
+    /** The user of the other device stopped the transfer first. */
+    CancelledByReceiver,
 }
 
 enum class Refusal { Declined, Busy, NotEnoughSpace, CannotSave }

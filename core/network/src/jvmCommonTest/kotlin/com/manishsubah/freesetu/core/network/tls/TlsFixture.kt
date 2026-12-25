@@ -2,6 +2,8 @@ package com.manishsubah.freesetu.core.network.tls
 
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.network.transfer.TlsFileSender
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -15,7 +17,8 @@ internal class TlsFixture {
     val phone = newTestIdentity()
     val stranger = newTestIdentity()
 
-    fun sender(from: DeviceIdentity = phone) = TlsFileSender(TlsPeerConnector(Dispatchers.IO) { from }, Dispatchers.IO)
+    fun sender(from: DeviceIdentity = phone, idleTimeout: Duration = 10.seconds) =
+        TlsFileSender(TlsPeerConnector(Dispatchers.IO) { from }, Dispatchers.IO, idleTimeout)
 
     /** Connects as the phone, but leaves every message to the test. */
     suspend fun connect(address: PeerAddress): SecureConnection =

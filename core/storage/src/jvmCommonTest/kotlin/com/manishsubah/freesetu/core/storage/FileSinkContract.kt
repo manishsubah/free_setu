@@ -2,6 +2,8 @@ package com.manishsubah.freesetu.core.storage
 
 import com.manishsubah.freesetu.core.domain.FileSink
 import com.manishsubah.freesetu.core.domain.SafeFileName
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -42,6 +44,20 @@ abstract class FileSinkContract {
         assertEquals("text 1", expected["note.txt"])
         assertTrue(expected.keys.all { it.startsWith("note") && it.endsWith(".txt") }, expected.keys.toString())
         assertEquals(expected, savedFiles())
+    }
+
+    /** Several files are saved at once, and some may have the same name. */
+    @Test
+    fun filesCanBeSavedAtTheSameTime() {
+        val texts = (1..40).map { "text $it" }
+        val threads = Executors.newFixedThreadPool(8)
+        val names = try {
+            threads.invokeAll(texts.map { Callable { save("note.txt", it) } }).map { it.get() }
+        } finally {
+            threads.shutdown()
+        }
+        assertEquals(names.zip(texts).toMap(), savedFiles())
+        assertEquals(40, names.toSet().size)
     }
 
     @Test

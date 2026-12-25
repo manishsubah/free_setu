@@ -39,7 +39,7 @@ internal class TransferChannel(private val connection: SecureConnection, private
     private val received by lazy { ByteArray(CHUNK_SIZE) }
     private val outgoing by lazy { ByteArray(FrameHeader.SIZE + CHUNK_SIZE) }
 
-    /** Protects [state] and keeps frames whole, because [cancel] comes from another thread. */
+    /** Protects [state] and keeps frames whole, because one thread sends while another one receives or cancels. */
     private val lock = ReentrantLock()
     private var state: TransferState = TransferState.BeforeOffer
 
@@ -88,6 +88,20 @@ internal class TransferChannel(private val connection: SecureConnection, private
             // The transfer or the connection has already ended.
         }
     }.join(CANCEL_TIMEOUT_MILLIS)
+
+    /**
+     * Throws away what still arrives, until the other device closes the connection. Closing first, with unread data,
+     * would reset the connection, and then a message that we have just sent can get lost.
+     */
+    fun skipUntilClosed() {
+        try {
+            do {
+                val count = connection.input.read(received)
+            } while (count != -1)
+        } catch (_: IOException) {
+            // Closed as well, only less politely.
+        }
+    }
 
     private fun receive(firstByte: Int): Incoming = checked {
         val headerBytes = ByteArray(FrameHeader.SIZE)

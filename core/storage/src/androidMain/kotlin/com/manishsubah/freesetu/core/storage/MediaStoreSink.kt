@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
@@ -11,6 +12,7 @@ import com.manishsubah.freesetu.core.domain.FileSink
 import com.manishsubah.freesetu.core.domain.IncomingFile
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import java.io.IOException
+import java.util.UUID
 
 private const val UNKNOWN_TYPE = "application/octet-stream"
 
@@ -20,36 +22,49 @@ private const val UNKNOWN_TYPE = "application/octet-stream"
  * Since Android 10 an app cannot write there by path. The system creates the file and gives the app a content URI,
  * so no storage permission is needed.
  *
- * Android adds a number to a name that is taken, but gives up after 32 files. Android 10 checks this when the file is
- * created, and later versions when it is finished. Then we choose the number.
+ * Android adds a number to a name that is taken, but gives up after 32 files. Then we choose the number.
+ * - Android 10 does this when the file is created. Changing the name later could replace another file.
+ * - Later versions do it at the end, too. They first check the name and then take it, so two files that do this at the
+ *   same moment could replace each other. There, a file has a random name until it is complete, and only one file at a
+ *   time gets its real name.
  */
 class MediaStoreSink(private val folderName: String, private val context: () -> Context) : FileSink {
+
+    private val namesFilesAtTheEnd = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    private val naming = Any()
 
     /** The app's own folder is on the same storage as Downloads. */
     override fun hasSpaceFor(size: Long): Boolean = (context().getExternalFilesDir(null)?.usableSpace ?: 0) > size
 
     override fun create(name: SafeFileName): IncomingFile {
         val resolver = context().contentResolver
-        val uri = try {
-            resolver.insertPending(name)
-        } catch (_: IOException) {
-            resolver.insertPending(name.withRandomNumber())
+        val uri = if (namesFilesAtTheEnd) {
+            resolver.insertPending(name, savedAs = name.replacedByRandom())
+        } else {
+            try {
+                resolver.insertPending(name, savedAs = name.value)
+            } catch (_: IOException) {
+                resolver.insertPending(name, savedAs = name.withRandomNumber().value)
+            }
         }
         return PendingFile(resolver, uri, name)
     }
 
-    private fun ContentResolver.insertPending(name: SafeFileName): Uri = reportingProblems {
+    private fun ContentResolver.insertPending(name: SafeFileName, savedAs: String): Uri = reportingProblems {
         val downloads = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        insert(downloads, detailsOf(name)) ?: throw IOException("Android could not create the file")
+        insert(downloads, detailsOf(name, savedAs)) ?: throw IOException("Android could not create the file")
     }
 
-    private fun detailsOf(name: SafeFileName) = ContentValues().apply {
-        val extension = name.value.substringAfterLast('.', missingDelimiterValue = "").lowercase()
-        put(MediaStore.MediaColumns.DISPLAY_NAME, name.value)
+    private val SafeFileName.extension get() = value.substringAfterLast('.', missingDelimiterValue = "")
+
+    private fun SafeFileName.replacedByRandom() = "${UUID.randomUUID()}" + if (extension.isEmpty()) "" else ".$extension"
+
+    private fun detailsOf(name: SafeFileName, savedAs: String) = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, savedAs)
         // Without the right type, Android adds another extension to the name.
         put(
             MediaStore.MediaColumns.MIME_TYPE,
-            MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: UNKNOWN_TYPE,
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.extension.lowercase()) ?: UNKNOWN_TYPE,
         )
         put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$folderName")
         // Hidden from the user and from other apps until it is complete.
@@ -57,7 +72,7 @@ class MediaStoreSink(private val folderName: String, private val context: () -> 
     }
 
     /** When the app is stopped before [close], Android deletes the hidden file after a week. */
-    private class PendingFile(
+    private inner class PendingFile(
         private val resolver: ContentResolver,
         private val uri: Uri,
         private val name: SafeFileName,
@@ -74,16 +89,22 @@ class MediaStoreSink(private val folderName: String, private val context: () -> 
 
         override fun finish(): SafeFileName {
             output.close()
-            try {
-                makeVisible()
-            } catch (_: IOException) {
-                makeVisible(name.withRandomNumber())
+            if (namesFilesAtTheEnd) {
+                synchronized(naming) {
+                    try {
+                        makeVisible(name)
+                    } catch (_: IOException) {
+                        makeVisible(name.withRandomNumber())
+                    }
+                }
+            } else {
+                makeVisible(newName = null)
             }
             isFinished = true
             return savedName()
         }
 
-        private fun makeVisible(newName: SafeFileName? = null) {
+        private fun makeVisible(newName: SafeFileName?) {
             val details = ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
                 if (newName != null) put(MediaStore.MediaColumns.DISPLAY_NAME, newName.value)

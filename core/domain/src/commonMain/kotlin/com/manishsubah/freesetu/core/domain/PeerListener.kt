@@ -12,12 +12,15 @@ interface PeerListener {
      * set, its connections close at once.
      *
      * Nothing is saved until [shouldAccept] returns true. It is asked about one transfer at a time, with all its
-     * files, and is cancelled when the user takes too long or the device is no longer trusted.
+     * files, and is cancelled when the user takes too long, the sender leaves, or the device is no longer trusted.
      */
     fun listen(
         trustedKeys: StateFlow<Set<KeyFingerprint>>,
         shouldAccept: suspend (IncomingOffer) -> Boolean,
     ): Flow<ListenerEvent>
+
+    /** Stops the transfer that this device is receiving, if there is one. Files that are already saved stay. */
+    fun cancelReceiving()
 }
 
 /** The [sender] is one of the trusted keys, and has proved it. */
@@ -37,7 +40,9 @@ sealed interface ListenerEvent {
 
     data class Receiving(val progress: TransferProgress) : ListenerEvent
 
-    /** An accepted transfer is over. Lists every file that was offered. */
+    /**
+     * An accepted transfer is over, or the sender left before the user answered. Lists every file that was offered.
+     */
     data class Finished(val files: List<ReceivedFile>) : ListenerEvent
 }
 
@@ -46,7 +51,10 @@ data class ReceivedFile(val name: String, val failure: ReceiveFailure? = null)
 
 enum class ReceiveFailure {
     Interrupted,
-    Cancelled,
+    CancelledBySender,
+
+    /** The user of this device stopped it. */
+    CancelledByReceiver,
     Damaged,
     NotEnoughSpace,
     CannotSave,

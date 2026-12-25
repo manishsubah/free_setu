@@ -25,6 +25,6 @@ fun SendSection(viewModel: SendViewModel, onOpen: () -> Unit) {
         style = MaterialTheme.typography.titleMedium,
         textAlign = TextAlign.Center,
     )
-    TransferProgressBar(step.progress)
+    TransferProgressBar(step.progress, step.speed)
     SecondaryButton(stringResource(Res.string.show_sending), onOpen)
 }

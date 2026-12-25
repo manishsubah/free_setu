@@ -17,6 +17,7 @@ import com.manishsubah.freesetu.feature.transfer.resources.file_interrupted
 import com.manishsubah.freesetu.feature.transfer.resources.file_sent
 import com.manishsubah.freesetu.feature.transfer.resources.nothing_sent
 import com.manishsubah.freesetu.feature.transfer.resources.send_busy
+import com.manishsubah.freesetu.feature.transfer.resources.send_cancelled_there
 import com.manishsubah.freesetu.feature.transfer.resources.send_declined
 import com.manishsubah.freesetu.feature.transfer.resources.send_help
 import com.manishsubah.freesetu.feature.transfer.resources.send_no_space
@@ -91,6 +92,7 @@ private fun SentFiles(files: List<SentFile>) {
                         SendProblem.Unreadable -> Res.string.send_unreadable
                         SendProblem.NotSaved -> Res.string.send_not_saved
                         SendProblem.Interrupted -> Res.string.file_interrupted
+                        SendProblem.CancelledByReceiver -> Res.string.send_cancelled_there
                     },
                 ),
                 isProblem = file.problem != null,

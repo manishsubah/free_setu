@@ -8,7 +8,7 @@ import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
@@ -47,7 +47,8 @@ class FolderSink(folder: Path) : FileSink {
             output.close()
             val (finalName, finalPath) = reserve()
             try {
-                Files.move(partial, finalPath, REPLACE_EXISTING)
+                // REPLACE_EXISTING deletes the empty file first, and then another transfer could take its name.
+                Files.move(partial, finalPath, ATOMIC_MOVE)
             } catch (e: IOException) {
                 Files.deleteIfExists(finalPath)
                 throw e

@@ -11,11 +11,15 @@ import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.SendEvent
 import com.manishsubah.freesetu.core.domain.SendOutcome
 import com.manishsubah.freesetu.core.domain.TransferProgress
+import com.manishsubah.freesetu.feature.transfer.speed.SpeedMeter
+import com.manishsubah.freesetu.feature.transfer.speed.TransferSpeed
+import kotlin.time.TimeSource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -36,10 +40,14 @@ sealed interface SendStep {
     sealed interface Running : SendStep
     data object OpeningFiles : Running
     data class WaitingForAnswer(val fileNames: List<String>) : Running
-    data class Sending(val progress: TransferProgress) : Running
+    data class Sending(val progress: TransferProgress, val speed: TransferSpeed? = null) : Running
 }
 
-class SendViewModel(private val sender: FileSender, private val pairedDevices: PairedDevices) : ViewModel() {
+class SendViewModel(
+    private val sender: FileSender,
+    private val pairedDevices: PairedDevices,
+    private val clock: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(SendUiState())
     val state: StateFlow<SendUiState> = _state.asStateFlow()
@@ -104,14 +112,15 @@ class SendViewModel(private val sender: FileSender, private val pairedDevices: P
         sending?.cancel()
         sending = viewModelScope.launch {
             show(SendStep.OpeningFiles)
-            sender.send(target.addresses, target.key, lastFiles).collect { event ->
-                show(
-                    when (event) {
-                        is SendEvent.WaitingForAnswer -> SendStep.WaitingForAnswer(event.fileNames)
-                        is SendEvent.Sending -> SendStep.Sending(event.progress)
-                        is SendEvent.Finished -> SendStep.Ready(event.outcome.withProblemsFirst())
-                    },
-                )
+            val speedMeter = SpeedMeter(clock)
+            sender.send(target.addresses, target.key, lastFiles).collectLatest { event ->
+                when (event) {
+                    is SendEvent.WaitingForAnswer -> show(SendStep.WaitingForAnswer(event.fileNames))
+                    is SendEvent.Sending -> speedMeter.follow(event.progress) { speed ->
+                        show(SendStep.Sending(event.progress, speed))
+                    }
+                    is SendEvent.Finished -> show(SendStep.Ready(event.outcome.withProblemsFirst()))
+                }
             }
         }
     }

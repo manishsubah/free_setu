@@ -2,10 +2,20 @@ package com.manishsubah.freesetu.core.network.tls
 
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.FileSink
+import com.manishsubah.freesetu.core.domain.FileSource
+import com.manishsubah.freesetu.core.domain.IncomingFile
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
+import com.manishsubah.freesetu.core.domain.OpenFile
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.SafeFileName
+import com.manishsubah.freesetu.core.domain.SendEvent
+import com.manishsubah.freesetu.core.domain.SendOutcome
+import com.manishsubah.freesetu.core.domain.SendProblem
+import com.manishsubah.freesetu.core.domain.SentFile
+import com.manishsubah.freesetu.core.network.discovery.AnnouncedService
+import com.manishsubah.freesetu.core.network.discovery.ServiceAnnouncer
+import com.manishsubah.freesetu.core.network.transfer.TlsFileSender
 import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,14 +24,14 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.manishsubah.freesetu.core.network.discovery.AnnouncedService
-import com.manishsubah.freesetu.core.network.discovery.ServiceAnnouncer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -83,6 +93,31 @@ class TlsPeerTest {
         assertNull(listener.openPort)
     }
 
+    @Test
+    fun cancelReceivingStopsTheTransfer() = socketTest {
+        val listener = TlsPeerListener(Dispatchers.IO, ForgetfulSink, announcer, freeLoopbackPort()) { laptop }
+        val events = Channel<ListenerEvent>(Channel.UNLIMITED)
+        val listening = launch { listener.listen(MutableStateFlow(setOf(phone.fingerprint))) { true }.collect(events::send) }
+        val address = PeerAddress("127.0.0.1", assertIs<ListenerEvent.Ready>(events.receive()).port)
+        val endless = FileSource {
+            object : OpenFile {
+                override val name = "endless"
+                override val size = Long.MAX_VALUE
+                override fun read(buffer: ByteArray) = buffer.size
+                override fun close() = Unit
+            }
+        }
+        val sending = async {
+            TlsFileSender(TlsPeerConnector(Dispatchers.IO) { phone }, Dispatchers.IO)
+                .send(listOf(address), laptop.fingerprint, listOf(endless)).last()
+        }
+        while (events.receive() !is ListenerEvent.Receiving) continue
+        listener.cancelReceiving()
+        val cancelled = SentFile("endless", SendProblem.CancelledByReceiver)
+        assertEquals(SendEvent.Finished(SendOutcome.Done(listOf(cancelled))), sending.await())
+        listening.cancelAndJoin()
+    }
+
     /** On Android 17, nobody could connect before the user allows it. */
     @Test
     fun waitsUntilTheLocalNetworkIsAllowed() = socketTest {
@@ -128,6 +163,16 @@ class TlsPeerTest {
         listening.cancelAndJoin()
         assertEquals(second, announcer.stopped.receive())
         assertNull(announcer.started.tryReceive().getOrNull())
+    }
+
+    private object ForgetfulSink : FileSink {
+        override fun hasSpaceFor(size: Long) = true
+
+        override fun create(name: SafeFileName) = object : IncomingFile {
+            override fun write(buffer: ByteArray, count: Int) = Unit
+            override fun finish() = name
+            override fun close() = Unit
+        }
     }
 
     private data class Announcement(val service: AnnouncedService, val addresses: List<String>)

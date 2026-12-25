@@ -1,6 +1,6 @@
 # Project plan
 
-**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is done. Phase 6 is done, and tested on a real phone with Android 16. Phase 7: all 4 steps are built and waiting for review. The hard test also passed on a real phone with Android 16.**
+**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is done. Phase 6 is done, and tested on a real phone with Android 16. Phase 7 is done. The hard test also passed on a real phone with Android 16. Phase 8: all 4 steps are built and waiting for review.**
 
 Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
 
@@ -248,9 +248,10 @@ Each phase ends with something to run, a learning note, interview questions and 
 
 **Phase 8: Progress, speed and cancel**
 - Build: smooth progress, speed, time left and clean cancellation.
+- Steps: (1) speed, time left and a smooth bar, (2) the question closes when the sender leaves, (3) the receiver can cancel, (4) many small files faster. Steps 3 and 4 change the protocol, so both devices will need the new version.
 - Learn: `Flow` operators, structured concurrency, avoiding needless recomposition.
 - Test: cancel from each side. No sockets or partial files are left behind.
-- **Known issues to fix**, found in Phase 3 and 7: if the sender cancels while the other device is still asking, the question stays open for up to 2 minutes and a new offer gets "busy". Many small files are slow to save on Android.
+- **Known issues to fix**, found in Phase 3 and 7: if the sender cancels while the other device is still asking, the question stays open for up to 2 minutes and a new offer gets "busy" (fixed in step 2). Many small files are slow on Android (fixed in step 4).
 
 **Phase 9: Android background transfers**
 - **Known issue to fix:** on Android 16, a running transfer stops 6 to 7 seconds after the user leaves the app or the screen turns off. Android blocks the network of apps that are not on the screen. Found on a real phone in Phase 7, see [phase-07.md](learning/phase-07.md).

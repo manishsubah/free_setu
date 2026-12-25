@@ -81,7 +81,7 @@ private fun RunningTransfer(step: SendStep.Running) {
         is SendStep.WaitingForAnswer -> LoadingMessage(waitingText(step.fileNames))
         is SendStep.Sending -> {
             Text(stringResource(Res.string.sending, step.progress.fileName), textAlign = TextAlign.Center)
-            TransferProgressBar(step.progress)
+            TransferProgressBar(step.progress, step.speed)
         }
     }
 }

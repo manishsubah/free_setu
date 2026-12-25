@@ -14,10 +14,14 @@ import com.manishsubah.freesetu.core.domain.SendOutcome
 import com.manishsubah.freesetu.core.domain.SendProblem
 import com.manishsubah.freesetu.core.domain.SentFile
 import com.manishsubah.freesetu.core.domain.TransferProgress
+import com.manishsubah.freesetu.feature.transfer.speed.TransferSpeed
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -25,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -36,13 +41,14 @@ class SendViewModelTest {
     private val home = SendTarget("Home PC", listOf(PeerAddress("192.168.1.6", 48620)), KeyFingerprint("b".repeat(64)))
     private val unreachable = SendOutcome.NotConnected(ConnectOutcome.Unreachable)
 
+    private val scheduler = TestCoroutineScheduler()
     private val sender = FakeSender()
     private val pairedDevices = FakePairedDevices()
     private val file = FileSource { error("The fake sender never opens the file") }
-    private val viewModel by lazy { SendViewModel(sender, pairedDevices) }
+    private val viewModel by lazy { SendViewModel(sender, pairedDevices, scheduler.timeSource) }
 
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
@@ -68,6 +74,51 @@ class SendViewModelTest {
         sender.report(SendEvent.Finished(outcome))
         assertEquals(SendStep.Ready(outcome), step())
     }
+
+    @Test
+    fun showsTheSpeedAndNoticesWhenNothingMoves() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        reportSent(0)
+        scheduler.advanceTimeBy(2.seconds)
+        reportSent(200)
+        assertEquals(TransferSpeed(100, timeLeft = 8.seconds), speed())
+
+        // No more events arrive, as when the Wi-Fi is gone.
+        scheduler.advanceTimeBy(10.seconds)
+        assertEquals(TransferSpeed(0, timeLeft = null), speed())
+    }
+
+    @Test
+    fun theNextTransferStartsMeasuringAgain() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        reportSent(0)
+        scheduler.advanceTimeBy(2.seconds)
+        reportSent(200)
+        sender.report(SendEvent.Finished(unreachable))
+        scheduler.advanceTimeBy(10.seconds)
+        assertEquals(SendStep.Ready(unreachable), step())
+
+        viewModel.onTryAgain()
+        reportSent(0)
+        assertNull(speed())
+    }
+
+    @Test
+    fun aCancelledTransferStaysCancelled() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        reportSent(100)
+        viewModel.onCancel()
+        scheduler.advanceTimeBy(10.seconds)
+        assertEquals(SendStep.Cancelled, step())
+    }
+
+    private fun reportSent(bytes: Long) =
+        sender.report(SendEvent.Sending(TransferProgress("a.txt", 1, 1, doneBytes = bytes, totalBytes = 1000)))
+
+    private fun speed() = assertIs<SendStep.Sending>(step()).speed
 
     @Test
     fun sendsNothingBeforeALaptopIsOpened() {

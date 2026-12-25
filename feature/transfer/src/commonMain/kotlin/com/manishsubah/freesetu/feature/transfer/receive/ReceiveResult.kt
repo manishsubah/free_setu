@@ -11,6 +11,7 @@ import com.manishsubah.freesetu.feature.transfer.resources.file_interrupted
 import com.manishsubah.freesetu.feature.transfer.resources.file_saved
 import com.manishsubah.freesetu.feature.transfer.resources.nothing_saved
 import com.manishsubah.freesetu.feature.transfer.resources.receive_cancelled
+import com.manishsubah.freesetu.feature.transfer.resources.receive_cancelled_here
 import com.manishsubah.freesetu.feature.transfer.resources.receive_cannot_save
 import com.manishsubah.freesetu.feature.transfer.resources.receive_damaged
 import com.manishsubah.freesetu.feature.transfer.resources.receive_no_space
@@ -49,7 +50,8 @@ internal fun ReceiveResult(files: List<ReceivedFile>) {
                     when (file.failure) {
                         null -> Res.string.file_saved
                         ReceiveFailure.Interrupted -> Res.string.file_interrupted
-                        ReceiveFailure.Cancelled -> Res.string.receive_cancelled
+                        ReceiveFailure.CancelledBySender -> Res.string.receive_cancelled
+                        ReceiveFailure.CancelledByReceiver -> Res.string.receive_cancelled_here
                         ReceiveFailure.Damaged -> Res.string.receive_damaged
                         ReceiveFailure.NotEnoughSpace -> Res.string.receive_no_space
                         ReceiveFailure.CannotSave -> Res.string.receive_cannot_save
