@@ -18,6 +18,8 @@ class MediaStoreSinkTest : FileSinkContract() {
 
     override val sink = MediaStoreSink(folderName) { context }
 
+    override fun afterRestart() = MediaStoreSink(folderName) { context }
+
     override fun savedFiles(): Map<String, String> {
         val columns = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
         val rows = context.contentResolver.query(collection, columns, inFolder, folderPath, null)?.use { cursor ->

@@ -1,20 +1,30 @@
 package com.manishsubah.freesetu.core.storage
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.database.Cursor
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import com.manishsubah.freesetu.core.domain.FileSink
 import com.manishsubah.freesetu.core.domain.IncomingFile
+import com.manishsubah.freesetu.core.domain.OpenFile
+import com.manishsubah.freesetu.core.domain.PartialFileId
+import com.manishsubah.freesetu.core.domain.PartialFiles
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import java.io.IOException
 import java.util.UUID
 
 private const val UNKNOWN_TYPE = "application/octet-stream"
+
+/** How Android opens a file for writing. */
+private const val OVERWRITE = "w"
+private const val APPEND = "wa"
 
 /**
  * Saves received files in the folder [folderName] inside Downloads.
@@ -28,10 +38,11 @@ private const val UNKNOWN_TYPE = "application/octet-stream"
  *   same moment could replace each other. There, a file has a random name until it is complete, and only one file at a
  *   time gets its real name.
  */
-class MediaStoreSink(private val folderName: String, private val context: () -> Context) : FileSink {
+class MediaStoreSink(private val folderName: String, private val context: () -> Context) : FileSink, PartialFiles {
 
     private val namesFilesAtTheEnd = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     private val naming = Any()
+    private val downloads get() = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
     /** The app's own folder is on the same storage as Downloads. */
     override fun hasSpaceFor(size: Long): Boolean = (context().getExternalFilesDir(null)?.usableSpace ?: 0) > size
@@ -47,11 +58,40 @@ class MediaStoreSink(private val folderName: String, private val context: () -> 
                 resolver.insertPending(name, savedAs = name.withRandomNumber().value)
             }
         }
-        return PendingFile(resolver, uri, name)
+        return PendingFile(resolver, uri, name, OVERWRITE)
+    }
+
+    override fun read(id: PartialFileId): OpenFile? =
+        existingPending(id)?.let { ContentUriSource(context().contentResolver, it).open() }
+
+    override fun reopen(id: PartialFileId, name: SafeFileName): IncomingFile? =
+        existingPending(id)?.let { PendingFile(context().contentResolver, it, name, APPEND) }
+
+    override fun delete(id: PartialFileId) {
+        val uri = existingPending(id) ?: return
+        context().contentResolver.reportingProblems { delete(uri, null, null) }
+    }
+
+    /** Only files of this app that are still hidden. A visible file belongs to the user. */
+    private fun existingPending(id: PartialFileId): Uri? {
+        val row = id.value.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val uri = ContentUris.withAppendedId(downloads, row)
+        val isPending = context().contentResolver.reportingProblems {
+            queryWithPending(uri, MediaStore.MediaColumns.IS_PENDING)?.use { it.moveToFirst() && it.getInt(0) == 1 }
+        }
+        return uri.takeIf { isPending == true }
+    }
+
+    private fun ContentResolver.queryWithPending(uri: Uri, column: String): Cursor? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION") // The new way needs Android 11.
+            return query(MediaStore.setIncludePending(uri), arrayOf(column), null, null, null)
+        }
+        val options = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
+        return query(uri, arrayOf(column), options, null)
     }
 
     private fun ContentResolver.insertPending(name: SafeFileName, savedAs: String): Uri = reportingProblems {
-        val downloads = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         insert(downloads, detailsOf(name, savedAs)) ?: throw IOException("Android could not create the file")
     }
 
@@ -71,19 +111,22 @@ class MediaStoreSink(private val folderName: String, private val context: () -> 
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
 
-    /** When the app is stopped before [close], Android deletes the hidden file after a week. */
+    /** When nobody finishes or deletes it, Android deletes the hidden file after a week. */
     private inner class PendingFile(
         private val resolver: ContentResolver,
         private val uri: Uri,
         private val name: SafeFileName,
+        mode: String,
     ) : IncomingFile {
         private val output = try {
-            resolver.reportingProblems { openOutputStream(uri) ?: throw IOException("Android could not open the file") }
+            resolver.reportingProblems { openOutputStream(uri, mode) ?: throw IOException("Android could not open the file") }
         } catch (e: IOException) {
             delete()
             throw e
         }
         private var isFinished = false
+        private var isKept = false
+        override val id = PartialFileId("${ContentUris.parseId(uri)}")
 
         override fun write(buffer: ByteArray, count: Int) = output.write(buffer, 0, count)
 
@@ -113,11 +156,15 @@ class MediaStoreSink(private val folderName: String, private val context: () -> 
             if (changed == 0) throw IOException("The file is gone")
         }
 
+        override fun keep() {
+            isKept = true
+        }
+
         override fun close() {
             try {
                 output.close()
             } finally {
-                if (!isFinished) delete()
+                if (!isFinished && !isKept) delete()
             }
         }
 

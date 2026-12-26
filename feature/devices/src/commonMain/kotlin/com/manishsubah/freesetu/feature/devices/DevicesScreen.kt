@@ -56,19 +56,21 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * [onSendTo] receives every address where the device may be. [belowDevices] lets the app add content from other
- * features, which this module does not know.
+ * [onSendTo] receives every address where the device may be. [aboveDevices] and [belowDevices] let the app add
+ * content from other features, which this module does not know.
  */
 @Composable
 fun DevicesScreen(
     onSendTo: (PairedDevice, List<PeerAddress>) -> Unit,
     viewModel: DevicesViewModel = koinViewModel(),
+    aboveDevices: @Composable ColumnScope.() -> Unit,
     belowDevices: @Composable ColumnScope.() -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val askForLocalNetwork = rememberLocalNetworkPermission(viewModel::onLocalNetworkAnswer)
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.devices_title))
+        aboveDevices()
         DeviceList(state, onSendTo, onRemove = viewModel::onRemove, onRetry = viewModel::onRetry)
         ((state as? DevicesUiState.Paired)?.search as? Search.NotAllowed)?.let {
             if (it.isRefused) ErrorMessage(stringResource(Res.string.search_refused))

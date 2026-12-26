@@ -2,10 +2,10 @@
 
 | Step | Status |
 |---|---|
-| 1. Speed and time left | Built, waiting for review |
-| 2. The question closes when the sender leaves | Built, waiting for review |
-| 3. The receiver can cancel | Built, waiting for review |
-| 4. Many small files faster | Built, waiting for review |
+| 1. Speed and time left | Done |
+| 2. The question closes when the sender leaves | Done |
+| 3. The receiver can cancel | Done |
+| 4. Many small files faster | Done |
 
 # Step 1: Speed and time left
 

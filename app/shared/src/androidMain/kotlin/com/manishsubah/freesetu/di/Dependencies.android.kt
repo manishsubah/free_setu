@@ -3,6 +3,9 @@ package com.manishsubah.freesetu.di
 import android.content.Context
 import com.manishsubah.freesetu.AndroidFilePicker
 import com.manishsubah.freesetu.GoogleCodeScanner
+import com.manishsubah.freesetu.background.TransferNotifications
+import com.manishsubah.freesetu.background.TransferResultNotifier
+import com.manishsubah.freesetu.background.TransferServiceStarter
 import com.manishsubah.freesetu.core.domain.APP_NAME
 import com.manishsubah.freesetu.core.domain.DeviceDiscovery
 import com.manishsubah.freesetu.core.domain.DeviceKind
@@ -38,9 +41,12 @@ import com.manishsubah.freesetu.feature.pairing.scanModule
 import com.manishsubah.freesetu.feature.settings.settingsModule
 import com.manishsubah.freesetu.feature.transfer.FilePicker
 import com.manishsubah.freesetu.feature.transfer.receiveModule
+import com.manishsubah.freesetu.feature.transfer.runningTransfersModule
 import com.manishsubah.freesetu.feature.transfer.sendModule
 import com.manishsubah.freesetu.ownDevice
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.dsl.bind
@@ -48,12 +54,17 @@ import org.koin.dsl.module
 
 /** Call this one on Android: the database needs a [context] to find the app's private folder. */
 fun startDependencies(context: Context) {
-    startKoin { modules(platformModules() + module { single<Context> { context.applicationContext } }) }
+    val app = startKoin { modules(platformModules() + module { single<Context> { context.applicationContext } }) }
+    app.koin.get<TransferServiceStarter>().followTransfers()
+    app.koin.get<TransferResultNotifier>().followTransfers()
 }
+
+private fun appScope() = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 internal actual fun platformModules(): List<Module> = listOf(
     sendModule,
     receiveModule,
+    runningTransfersModule,
     pairingModule,
     scanModule,
     devicesModule,
@@ -72,7 +83,10 @@ internal actual fun platformModules(): List<Module> = listOf(
         single {
             TlsPeerListener(Dispatchers.IO, sink = get(), announcer = get(), access = localNetworkAccess { get() }) { get() }
         } bind PeerListener::class
-        single<FilePicker> { AndroidFilePicker }
+        single { TransferServiceStarter(transfers = get(), appScope()) { get() } }
+        single { TransferNotifications(context = get()) }
+        single { TransferResultNotifier(transfers = get(), appScope(), notifications = get()) }
+        single<FilePicker> { AndroidFilePicker(service = get()) }
         single<PairingGuest> {
             TlsPairingGuest(connector = get(), pairedDevices = get(), receivingPort = get<TlsPeerListener>()::openPort) {
                 ownDevice(get())

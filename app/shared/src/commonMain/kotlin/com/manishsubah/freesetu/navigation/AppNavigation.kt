@@ -4,6 +4,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -31,6 +32,7 @@ import com.manishsubah.freesetu.feature.transfer.send.SendScreen
 import com.manishsubah.freesetu.feature.transfer.send.SendSection
 import com.manishsubah.freesetu.feature.transfer.send.SendTarget
 import com.manishsubah.freesetu.feature.transfer.send.SendViewModel
+import com.manishsubah.freesetu.feature.transfer.send.SharedFilesSection
 import com.manishsubah.freesetu.resources.Res
 import com.manishsubah.freesetu.resources.pair_device
 import org.jetbrains.compose.resources.stringResource
@@ -39,7 +41,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 private const val FADE_MILLIS = 200
 
-/** The view models are created here and not in their screens, so leaving a screen does not cancel a transfer. */
+/** The view models are created here, because several screens show the same transfer, and files can arrive on any screen. */
 @Composable
 fun AppNavigation(sendViewModel: SendViewModel = koinViewModel(), receiveViewModel: ReceiveViewModel = koinViewModel()) {
     val navController = rememberNavController()
@@ -50,6 +52,7 @@ fun AppNavigation(sendViewModel: SendViewModel = koinViewModel(), receiveViewMod
                     sendViewModel.onOpen(SendTarget(device.name, addresses, device.key))
                     navController.open(SendRoute)
                 },
+                aboveDevices = { SharedFilesSection(sendViewModel) },
             ) {
                 PrimaryButton(stringResource(Res.string.pair_device), { navController.open(PairRoute) })
                 SendSection(sendViewModel, onOpen = { navController.open(SendRoute) })
@@ -58,6 +61,11 @@ fun AppNavigation(sendViewModel: SendViewModel = koinViewModel(), receiveViewMod
         }
         composable<SendRoute> { SendScreen(sendViewModel, onBack = { navController.close<SendRoute>() }) }
         pairingScreens(navController, receiveViewModel)
+    }
+    // Files from another app need a device, whatever screen was open before.
+    val sendState by sendViewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(sendState.sharedFiles) {
+        if (sendState.sharedFiles.isNotEmpty()) navController.openTab(Tab.Devices)
     }
     // The progress is on the Devices screen.
     ReceiveQuestions(receiveViewModel, onFilesAccepted = { navController.openTab(Tab.Devices) })

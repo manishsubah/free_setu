@@ -34,6 +34,13 @@
     <string name="sending">Sending %1$s</string>
     <string name="sending_to">Sending to %1$s</string>
     <string name="show_sending">Show or cancel</string>
+    <string name="show_last_sent">Show the last transfer to %1$s</string>
+    <plurals name="choose_device_for_shared">
+        <item quantity="one">Choose a device for the shared file</item>
+        <item quantity="other">Choose a device for the %1$d shared files</item>
+    </plurals>
+    <string name="shared_must_wait">Your shared files are waiting. When the running transfer is over, choose a device for them.</string>
+    <string name="do_not_send">Do not send</string>
     <string name="sent">Sent %1$s</string>
     <plurals name="sent_files">
         <item quantity="one">Sent %1$d file</item>

@@ -3,7 +3,12 @@ package com.manishsubah.freesetu.core.storage
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
 import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.createDirectories
 import kotlin.io.path.createDirectory
 import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.deleteRecursively
@@ -11,17 +16,21 @@ import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readText
+import kotlin.io.path.setLastModifiedTime
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class FolderSinkTest : FileSinkContract() {
 
     private val root: Path = Files.createTempDirectory("freesetu-test")
     private val folder = root.resolve("Downloads/Free Setu")
     override val sink = FolderSink(folder)
+
+    override fun afterRestart() = FolderSink(folder)
 
     override fun savedFiles() = visibleFiles().associate { it.name to it.readText() }
 
@@ -39,6 +48,24 @@ class FolderSinkTest : FileSinkContract() {
     fun anUnfinishedFileLeavesNoHiddenFile() {
         sink.create(SafeFileName.from("note.txt")).use { it.write(ByteArray(10), 10) }
         assertEquals(emptyList(), folder.listDirectoryEntries())
+    }
+
+    /** Nobody continues them any more, and they are hidden, so the user could not find them. */
+    @Test
+    fun oldUnfinishedFilesAreDeleted() {
+        folder.createDirectories()
+        val old = folder.resolve(".${UUID.randomUUID()}.part").aged(days = 8)
+        val recent = folder.resolve(".${UUID.randomUUID()}.part").aged(days = 6)
+        val ofTheUser = listOf(".notes.part", "${UUID.randomUUID()}.part", ".hidden").map { folder.resolve(it).aged(days = 8) }
+        save("note.txt", "text")
+        assertFalse(old.exists())
+        assertTrue(recent.exists())
+        assertTrue(ofTheUser.all { it.exists() })
+    }
+
+    private fun Path.aged(days: Int) = apply {
+        writeText("half")
+        setLastModifiedTime(FileTime.from(Instant.now().minus(Duration.ofDays(days.toLong()))))
     }
 
     @Test

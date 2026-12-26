@@ -1,18 +1,26 @@
 package com.manishsubah.freesetu.core.storage
 
 import com.manishsubah.freesetu.core.domain.FileSink
+import com.manishsubah.freesetu.core.domain.IncomingFile
+import com.manishsubah.freesetu.core.domain.PartialFileId
+import com.manishsubah.freesetu.core.domain.PartialFiles
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** What every [FileSink] promises. Each platform runs these tests with its own one. */
+/** What every [FileSink] and its [PartialFiles] promise. Each platform runs these tests with its own one. */
 abstract class FileSinkContract {
 
     protected abstract val sink: FileSink
+
+    /** The unfinished files as the app sees them after a restart. */
+    protected abstract fun afterRestart(): PartialFiles
 
     /** The names and texts of all files that the user can see in the folder. */
     protected abstract fun savedFiles(): Map<String, String>
@@ -82,6 +90,105 @@ abstract class FileSinkContract {
     @Test
     fun knowsWhenAFileCannotFit() {
         assertFalse(sink.hasSpaceFor(Long.MAX_VALUE))
+    }
+
+    @Test
+    fun aKeptFileIsHiddenAndCanBeContinuedAfterARestart() {
+        val name = SafeFileName.from("note.txt")
+        val id = keep("note.txt", "one ")
+        assertEquals(emptyMap(), savedFiles())
+        assertEquals("one ", afterRestart().text(id))
+
+        val second = assertNotNull(afterRestart().reopen(id, name)).use {
+            it.write("two ")
+            it.keep()
+            it.id
+        }
+        assertEquals("one two ", afterRestart().text(second))
+        assertEquals(emptyMap(), savedFiles())
+
+        assertNotNull(afterRestart().reopen(second, name)).use {
+            it.write("three")
+            assertEquals("note.txt", it.finish().value)
+        }
+        assertEquals(mapOf("note.txt" to "one two three"), savedFiles())
+    }
+
+    /** Killing the app skips [IncomingFile.keep] and close(). */
+    @Test
+    fun aFileIsStillThereWhenTheAppIsKilled() {
+        val file = sink.create(SafeFileName.from("note.txt"))
+        file.write("half")
+        assertEquals("half", afterRestart().text(file.id))
+        file.close()
+        assertNull(afterRestart().read(file.id))
+    }
+
+    @Test
+    fun aContinuedFileNeverReplacesAnotherOne() {
+        val id = keep("note.txt", "from the sender")
+        save("note.txt", "saved meanwhile")
+        val name = assertNotNull(afterRestart().reopen(id, SafeFileName.from("note.txt"))).use { it.finish().value }
+        assertEquals(mapOf("note.txt" to "saved meanwhile", name to "from the sender"), savedFiles())
+    }
+
+    @Test
+    fun aContinuedFileIsDeletedWithoutKeep() {
+        val id = keep("note.txt", "one")
+        assertNotNull(afterRestart().reopen(id, SafeFileName.from("note.txt"))).close()
+        assertNull(afterRestart().read(id))
+    }
+
+    @Test
+    fun aDeletedFileIsGone() {
+        val id = keep("note.txt", "one")
+        afterRestart().delete(id)
+        assertNull(afterRestart().read(id))
+        assertNull(afterRestart().reopen(id, SafeFileName.from("note.txt")))
+        afterRestart().delete(id)
+    }
+
+    /** It belongs to the user now, and may have been changed. */
+    @Test
+    fun aFinishedFileIsNeverTouched() {
+        val id = sink.create(SafeFileName.from("note.txt")).use {
+            it.write("done")
+            it.keep()
+            val id = it.id
+            it.finish()
+            id
+        }
+        assertNull(afterRestart().read(id))
+        assertNull(afterRestart().reopen(id, SafeFileName.from("note.txt")))
+        afterRestart().delete(id)
+        assertEquals(mapOf("note.txt" to "done"), savedFiles())
+    }
+
+    @Test
+    fun anIdThatMakesNoSenseFindsNothing() {
+        save("note.txt", "text")
+        val hostile = listOf("", "note.txt", "../note.txt", "/etc/hosts", "0", "-1", "1 OR 1=1", "x".repeat(10_000), "a\u0000b")
+        for (id in hostile.map(::PartialFileId)) {
+            assertNull(afterRestart().read(id), id.value.take(20))
+            assertNull(afterRestart().reopen(id, SafeFileName.from("note.txt")), id.value.take(20))
+            afterRestart().delete(id)
+        }
+        assertEquals(mapOf("note.txt" to "text"), savedFiles())
+    }
+
+    private fun keep(name: String, text: String): PartialFileId = sink.create(SafeFileName.from(name)).use {
+        it.write(text)
+        it.keep()
+        it.id
+    }
+
+    private fun IncomingFile.write(text: String) = text.encodeToByteArray().let { write(it, it.size) }
+
+    private fun PartialFiles.text(id: PartialFileId): String = assertNotNull(read(id)).use { file ->
+        val buffer = ByteArray(100)
+        val count = file.read(buffer)
+        assertEquals(count.toLong(), file.size)
+        buffer.decodeToString(0, count)
     }
 
     protected fun save(name: String, text: String): String = sink.create(SafeFileName.from(name)).use {

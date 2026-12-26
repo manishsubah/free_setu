@@ -6,19 +6,49 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manishsubah.freesetu.core.designsystem.component.Panel
+import com.manishsubah.freesetu.core.designsystem.component.PanelTitle
 import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.feature.transfer.resources.Res
+import com.manishsubah.freesetu.feature.transfer.resources.choose_device_for_shared
+import com.manishsubah.freesetu.feature.transfer.resources.do_not_send
 import com.manishsubah.freesetu.feature.transfer.resources.sending_to
+import com.manishsubah.freesetu.feature.transfer.resources.shared_must_wait
+import com.manishsubah.freesetu.feature.transfer.resources.show_last_sent
 import com.manishsubah.freesetu.feature.transfer.resources.show_sending
 import com.manishsubah.freesetu.feature.transfer.ui.TransferProgressBar
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Shows a running transfer outside its own screen, because this device can receive files at the same time. */
+/** Files from another app, which need a device. Show it above the devices. */
+@Composable
+fun SharedFilesSection(viewModel: SendViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val fileCount = state.sharedFiles.size
+    if (fileCount == 0) return
+    Panel {
+        if (state.step is SendStep.Running) {
+            Text(stringResource(Res.string.shared_must_wait), textAlign = TextAlign.Center)
+        } else {
+            PanelTitle(pluralStringResource(Res.plurals.choose_device_for_shared, fileCount, fileCount))
+        }
+        SecondaryButton(stringResource(Res.string.do_not_send), viewModel::onForgetShared)
+    }
+}
+
+/**
+ * Shows the transfer outside its own screen, because this device can receive files at the same time. The user may
+ * also have left the app during the transfer, and want to know how it ended.
+ */
 @Composable
 fun SendSection(viewModel: SendViewModel, onOpen: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val target = state.target ?: return
-    val step = state.step as? SendStep.Sending ?: return
+    val step = state.step
+    if (step is SendStep.Ready && step.lastResult != null) {
+        SecondaryButton(stringResource(Res.string.show_last_sent, target.name), onOpen)
+    }
+    if (step !is SendStep.Sending) return
 
     Text(
         text = stringResource(Res.string.sending_to, target.name),

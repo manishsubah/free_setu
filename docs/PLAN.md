@@ -1,6 +1,6 @@
 # Project plan
 
-**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is done. Phase 6 is done, and tested on a real phone with Android 16. Phase 7 is done. The hard test also passed on a real phone with Android 16. Phase 8: all 4 steps are built and waiting for review.**
+**Status: approved on 23 December 2026. Phase 0 is done. Phase 1 is done. Phase 2 is done. Phase 3 is done. Phase 4 is done. Phase 5 is done. Phase 6 is done, and tested on a real phone with Android 16. Phase 7 is done. The hard test also passed on a real phone with Android 16. Phase 8 is done. Phase 9: all four steps are built, tested on emulators, and waiting for review. The complete test on the real phone is still missing.**
 
 Goal: send files of any type and size directly between Android phones and Windows/Mac laptops on the same Wi-Fi, securely and in both directions. The project must also teach Kotlin Multiplatform well enough to explain in an interview.
 
@@ -256,13 +256,16 @@ Each phase ends with something to run, a learning note, interview questions and 
 **Phase 9: Android background transfers**
 - **Known issue to fix:** on Android 16, a running transfer stops 6 to 7 seconds after the user leaves the app or the screen turns off. Android blocks the network of apps that are not on the screen. Found on a real phone in Phase 7, see [phase-07.md](learning/phase-07.md).
 - **What the user needs:** it must feel like a Bluetooth transfer. After accepting or sending files, the user can minimize the app, use another app or lock the phone, and the transfer goes on.
-- Build: a foreground service for sending and receiving, and optionally the Android Share menu. While files are moving, a notification with an icon in the status bar shows:
+- Build: a foreground service for sending and receiving, and the Android Share menu. While files are moving, a notification with an icon in the status bar shows:
   - the direction, the other device, the current file and "2 of 5"
   - a progress bar, updated only a few times per second
   - a Cancel button, and a tap that opens the app
   - at the end: finished, partly finished or failed
+- Steps: (1) transfers belong to the app and not to a screen, (2) the service, which also keeps the processor awake, (3) the full notification, (4) the Share menu.
+- The service has the type `connectedDevice`. The type `dataSync` is limited to 6 hours a day on Android 15 and later, and user-initiated jobs need Android 14.
+- The permission to read a picked file ends with the screen that opened the picker, so the service takes it over (found in step 1, solved in step 2).
 - Rules: the service starts when the user accepts or sends, while the app is still open, and ends with the transfer. If the user does not allow notifications, the transfer must still finish.
-- Decide at the start of the phase: should the phone also be reachable for **new** files while the app is in the background? That needs a permanent notification and more battery.
+- Decided: the phone receives **new** files only while the app is open. More would need a permanent notification and more battery. It can become a setting later.
 - Learn: Android lifecycle, service types, notifications, process death.
 - Test, on a real phone and in both directions: during a large transfer, press Home, open another app, and lock the phone for several minutes. Each time it finishes, the hash matches, and the notification is right. Also cancel from the notification, and refuse the notification permission.
 

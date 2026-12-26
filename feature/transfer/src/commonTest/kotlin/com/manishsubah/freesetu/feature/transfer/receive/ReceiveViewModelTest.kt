@@ -1,5 +1,6 @@
 package com.manishsubah.freesetu.feature.transfer.receive
 
+import androidx.lifecycle.ViewModelStore
 import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.core.domain.FileOffer
 import com.manishsubah.freesetu.core.domain.IncomingOffer
@@ -22,20 +23,27 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReceiveViewModelTest {
@@ -45,6 +53,9 @@ class ReceiveViewModelTest {
     private val scheduler = TestCoroutineScheduler()
     private val listener = FakeListener()
     private val pairedDevices = FakePairedDevices()
+    private val controller by lazy {
+        ReceiveController(listener, pairedDevices, CoroutineScope(Dispatchers.Main), scheduler.timeSource)
+    }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
@@ -72,7 +83,7 @@ class ReceiveViewModelTest {
     /** Otherwise a paired phone that connects at once would be refused. */
     @Test
     fun doesNotListenBeforeThePairedDevicesAreKnown() {
-        ReceiveViewModel(listener, pairedDevices, scheduler.timeSource)
+        newViewModel()
         assertFalse(listener.isListening)
         pairedDevices.send(setOf(phoneKey))
         assertTrue(listener.isListening)
@@ -87,7 +98,7 @@ class ReceiveViewModelTest {
 
     @Test
     fun aListThatNeverLoadsDoesNotStopReceiving() {
-        ReceiveViewModel(listener, pairedDevices, scheduler.timeSource)
+        newViewModel()
         pairedDevices.fail()
         assertTrue(listener.isListening)
         assertFalse(listener.isTrusted(phoneKey))
@@ -95,7 +106,7 @@ class ReceiveViewModelTest {
 
     @Test
     fun showsWhenListeningFails() {
-        val viewModel = ReceiveViewModel(listener, pairedDevices, scheduler.timeSource)
+        val viewModel = newViewModel()
         pairedDevices.send()
         assertEquals(ReceiveUiState.Starting, viewModel.state.value)
         listener.fail()
@@ -129,6 +140,19 @@ class ReceiveViewModelTest {
         }
     }
 
+    /** The notification shows it, also after the network has changed and the port with it. */
+    @Test
+    fun remembersWhoIsSending() = runTest(UnconfinedTestDispatcher()) {
+        val viewModel = listeningViewModel(setOf(phoneKey))
+        val answer = async { listener.shouldAccept(offer("a.txt")) }
+        assertNull(viewModel.listening().senderName)
+        viewModel.onAccept(assertNotNull(viewModel.listening().question))
+        answer.await()
+        assertEquals("Phone", viewModel.listening().senderName)
+        listener.send(ListenerEvent.Ready(port = 2))
+        assertEquals("Phone", viewModel.listening().senderName)
+    }
+
     @Test
     fun anAnswerIsNeverUsedForAnotherOffer() = runTest(UnconfinedTestDispatcher()) {
         val viewModel = listeningViewModel(setOf(phoneKey))
@@ -155,7 +179,7 @@ class ReceiveViewModelTest {
 
     @Test
     fun startsWhenTheUserAllowsIt() {
-        val viewModel = ReceiveViewModel(listener, pairedDevices, scheduler.timeSource)
+        val viewModel = newViewModel()
         pairedDevices.send()
         listener.send(ListenerEvent.NotAllowed)
         assertEquals(ReceiveUiState.NotAllowed, viewModel.state.value)
@@ -221,6 +245,97 @@ class ReceiveViewModelTest {
         assertEquals(ReceiveStatus.Finished(files), viewModel.listening().transfer)
     }
 
+    /** On Android, the user can swipe the app away while files are moving. */
+    @Test
+    fun aTransferGoesOnWithoutTheScreenAndThenListeningStops() {
+        val viewModel = listeningViewModel()
+        reportReceived(100)
+        viewModel.closeScreen()
+        scheduler.advanceTimeBy(60.seconds)
+        assertTrue(listener.isListening)
+
+        val files = listOf(ReceivedFile("a.txt"))
+        listener.send(ListenerEvent.Finished(files))
+        // The last message to the sender may still be on its way.
+        assertTrue(listener.isListening)
+        scheduler.advanceTimeBy(10.seconds)
+        assertFalse(listener.isListening)
+
+        val reopened = newViewModel()
+        pairedDevices.send()
+        listener.send(ListenerEvent.Ready(port = 48620))
+        assertTrue(listener.isListening)
+        assertEquals(ReceiveStatus.Finished(files), reopened.listening().transfer)
+    }
+
+    /** The first data needs a moment to arrive after the user has accepted. */
+    @Test
+    fun aTransferCanStartJustAfterTheScreenIsGone() {
+        listeningViewModel().closeScreen()
+        scheduler.advanceTimeBy(1.seconds)
+        reportReceived(0)
+        scheduler.advanceTimeBy(60.seconds)
+        assertTrue(listener.isListening)
+    }
+
+    @Test
+    fun withoutAScreenNobodyIsAsked() = runTest(UnconfinedTestDispatcher()) {
+        val viewModel = listeningViewModel(setOf(phoneKey))
+        val open = async { listener.shouldAccept(offer("open.txt")) }
+        reportReceived(0)
+        viewModel.closeScreen()
+        assertTrue(open.isCompleted)
+        assertFalse(open.await())
+
+        val late = async { listener.shouldAccept(offer("late.txt")) }
+        assertTrue(late.isCompleted)
+        assertFalse(late.await())
+    }
+
+    /** Android can open the new screen before it has closed the old one. */
+    @Test
+    fun closingTheOldScreenDoesNotStopTheNewOne() {
+        val old = listeningViewModel()
+        newViewModel()
+        old.closeScreen()
+        scheduler.advanceTimeBy(60.seconds)
+        assertTrue(listener.isListening)
+    }
+
+    @Test
+    fun openingTheScreenAgainSoonGoesOnListening() {
+        listeningViewModel().closeScreen()
+        scheduler.advanceTimeBy(1.seconds)
+        newViewModel()
+        scheduler.advanceTimeBy(60.seconds)
+        assertTrue(listener.isListening)
+        assertEquals(1, listener.starts)
+    }
+
+    /** Otherwise the port would still be taken, and this device would listen on another one. */
+    @Test
+    fun listensAgainOnlyWhenThePortIsFree() {
+        listener.timeToClose = 2.seconds
+        listeningViewModel().closeScreen()
+        scheduler.advanceTimeBy(6.seconds)
+        newViewModel()
+        pairedDevices.send()
+        assertEquals(1, listener.starts)
+        scheduler.advanceTimeBy(2.seconds)
+        assertEquals(2, listener.starts)
+    }
+
+    @Test
+    fun openingTheScreenAgainTriesAgainAfterAFailure() {
+        val viewModel = listeningViewModel()
+        listener.fail()
+        viewModel.closeScreen()
+        assertEquals(ReceiveUiState.Failed, viewModel.state.value)
+        assertEquals(ReceiveUiState.Starting, newViewModel().state.value)
+        pairedDevices.send()
+        assertEquals(2, listener.starts)
+    }
+
     private fun reportReceived(bytes: Long) =
         listener.send(ListenerEvent.Receiving(TransferProgress("a.txt", 1, 1, doneBytes = bytes, totalBytes = 1000)))
 
@@ -228,7 +343,11 @@ class ReceiveViewModelTest {
 
     private fun offer(name: String) = IncomingOffer(phoneKey, listOf(FileOffer(SafeFileName.from(name), size = 5)))
 
-    private fun listeningViewModel(paired: Set<KeyFingerprint> = emptySet()) = ReceiveViewModel(listener, pairedDevices, scheduler.timeSource).also {
+    private fun newViewModel() = ReceiveViewModel(controller)
+
+    private fun ReceiveViewModel.closeScreen() = ViewModelStore().also { it.put("receive", this) }.clear()
+
+    private fun listeningViewModel(paired: Set<KeyFingerprint> = emptySet()) = newViewModel().also {
         pairedDevices.send(paired)
         listener.send(ListenerEvent.Ready(port = 48620))
     }
@@ -238,7 +357,11 @@ class ReceiveViewModelTest {
     private class FakeListener : PeerListener {
         private val events = Channel<ListenerEvent>(Channel.UNLIMITED)
         private lateinit var trustedKeys: StateFlow<Set<KeyFingerprint>>
-        val isListening get() = ::trustedKeys.isInitialized
+        var isListening = false
+            private set
+        var timeToClose = Duration.ZERO
+        var starts = 0
+            private set
 
         fun isTrusted(key: KeyFingerprint) = key in trustedKeys.value
 
@@ -248,9 +371,13 @@ class ReceiveViewModelTest {
             trustedKeys: StateFlow<Set<KeyFingerprint>>,
             shouldAccept: suspend (IncomingOffer) -> Boolean,
         ): Flow<ListenerEvent> {
+            starts++
             this.trustedKeys = trustedKeys
             this.shouldAccept = shouldAccept
-            return events.receiveAsFlow()
+            return events.receiveAsFlow().onStart { isListening = true }.onCompletion {
+                withContext(NonCancellable) { delay(timeToClose) }
+                isListening = false
+            }
         }
 
         var cancelled = 0

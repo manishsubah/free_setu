@@ -47,9 +47,14 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, filePicker: FilePic
         if (isGranted) openPicker() else viewModel.onPermissionDenied()
     }
 
+    val sendKnownFiles = rememberLocalNetworkPermission { isGranted ->
+        if (isGranted) viewModel.onTryAgain() else viewModel.onPermissionDenied()
+    }
+
+    if (state.step == SendStep.ReadyToSend) LaunchedEffect(Unit) { sendKnownFiles() }
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.send_title, target.name), onBack = onBack)
-        SendContent(state.step, chooseFiles, onTryAgain = viewModel::onTryAgain, onCancel = viewModel::onCancel)
+        SendContent(state.step, chooseFiles, onTryAgain = sendKnownFiles, onCancel = viewModel::onCancel)
     }
 }
 
@@ -61,12 +66,18 @@ private fun SendContent(step: SendStep, onChooseFiles: () -> Unit, onTryAgain: (
             SecondaryButton(stringResource(Res.string.cancel), onCancel)
             return
         }
+        SendStep.ReadyToSend -> return LoadingMessage(stringResource(Res.string.opening_files))
         is SendStep.Ready -> SendResult(step.lastResult)
-        SendStep.PermissionNeeded -> ErrorMessage(stringResource(Res.string.permission_needed))
+        is SendStep.PermissionNeeded -> ErrorMessage(stringResource(Res.string.permission_needed))
         SendStep.TooManyFiles -> ErrorMessage(stringResource(Res.string.too_many_files, MAX_FILES_PER_TRANSFER))
         SendStep.Cancelled -> ErrorMessage(stringResource(Res.string.send_cancelled))
     }
-    if (step is SendStep.Ready && step.lastResult is SendOutcome.NotConnected) {
+    val canTryAgain = when (step) {
+        is SendStep.Ready -> step.lastResult is SendOutcome.NotConnected
+        is SendStep.PermissionNeeded -> step.hasFiles
+        else -> false
+    }
+    if (canTryAgain) {
         PrimaryButton(stringResource(Res.string.try_again), onTryAgain)
         SecondaryButton(stringResource(Res.string.choose_files), onChooseFiles)
     } else {

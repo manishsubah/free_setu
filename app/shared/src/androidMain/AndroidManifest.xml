@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Android 14 and later: a service for a connected device must have a permission like this one. It is not used. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- Keeps the processor on while the phone is locked during a transfer. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Android 13 and later: the app asks during the first transfer. Transfers work without it. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <service
+            android:name="com.manishsubah.freesetu.background.TransferService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <!-- The entry in the Share menu of other apps. -->
+        <activity
+            android:name="com.manishsubah.freesetu.share.ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

@@ -2,6 +2,9 @@ package com.manishsubah.freesetu.core.storage
 
 import com.manishsubah.freesetu.core.domain.FileSink
 import com.manishsubah.freesetu.core.domain.IncomingFile
+import com.manishsubah.freesetu.core.domain.OpenFile
+import com.manishsubah.freesetu.core.domain.PartialFileId
+import com.manishsubah.freesetu.core.domain.PartialFiles
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
@@ -16,8 +19,13 @@ import java.util.UUID
 private const val COUNTED_NAMES = 100
 private const val RANDOM_NAMES = 10
 
+private val PARTIAL_NAME = Regex("""\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.part""")
+
+/** Android also deletes hidden files after a week. */
+private val TIME_TO_CONTINUE = Duration.ofDays(7)
+
 /** Saves received files in [folder], and creates the folder when it is first needed. */
-class FolderSink(folder: Path) : FileSink {
+class FolderSink(folder: Path) : FileSink, PartialFiles {
 
     private val folder = folder.toAbsolutePath().normalize()
 
@@ -28,18 +36,46 @@ class FolderSink(folder: Path) : FileSink {
 
     override fun create(name: SafeFileName): IncomingFile {
         Files.createDirectories(folder)
-        return PartialFile(name)
+        deleteExpired
+        return PartialFile(name, folder.resolve(".${UUID.randomUUID()}.part"), CREATE_NEW)
+    }
+
+    override fun read(id: PartialFileId): OpenFile? = existingPartial(id)?.let { PathSource(it).open() }
+
+    override fun reopen(id: PartialFileId, name: SafeFileName): IncomingFile? =
+        existingPartial(id)?.let { PartialFile(name, it, APPEND) }
+
+    override fun delete(id: PartialFileId) {
+        existingPartial(id)?.let(Files::deleteIfExists)
+    }
+
+    private fun existingPartial(id: PartialFileId): Path? {
+        // Only names that this class gives, so an id can never lead to another file.
+        if (!PARTIAL_NAME.matches(id.value)) return null
+        return folder.resolve(id.value).takeIf { it.isRegularFile(NOFOLLOW_LINKS) }
+    }
+
+    /** A crash or a lost connection can leave them behind, and the user cannot see them. */
+    private val deleteExpired by lazy {
+        val oldest = Instant.now().minus(TIME_TO_CONTINUE)
+        folder.listDirectoryEntries().filter { PARTIAL_NAME.matches(it.name) }.forEach {
+            try {
+                if (it.getLastModifiedTime(NOFOLLOW_LINKS).toInstant() < oldest) it.deleteIfExists()
+            } catch (_: IOException) {
+                // It must not stop a new file from being received. The next start tries again.
+            }
+        }
     }
 
     /** Uses a random hidden name until the file is complete, so nobody opens half a file. */
-    private inner class PartialFile(private val name: SafeFileName) : IncomingFile {
-        private val partial = folder.resolve(".${UUID.randomUUID()}.part")
-        private val output = Files.newOutputStream(partial, CREATE_NEW, WRITE)
-
-        init {
-            // Closing the app in the middle of a transfer skips close().
-            partial.toFile().deleteOnExit()
-        }
+    private inner class PartialFile(
+        private val name: SafeFileName,
+        private val partial: Path,
+        howToOpen: OpenOption,
+    ) : IncomingFile {
+        override val id = PartialFileId(partial.name)
+        private val output = Files.newOutputStream(partial, howToOpen, WRITE)
+        private var isKept = false
 
         override fun write(buffer: ByteArray, count: Int) = output.write(buffer, 0, count)
 
@@ -56,9 +92,13 @@ class FolderSink(folder: Path) : FileSink {
             return finalName
         }
 
+        override fun keep() {
+            isKept = true
+        }
+
         override fun close() {
             output.close()
-            Files.deleteIfExists(partial)
+            if (!isKept) Files.deleteIfExists(partial)
         }
 
         /** Creates an empty file under a free name first, so two transfers can never pick the same one. */

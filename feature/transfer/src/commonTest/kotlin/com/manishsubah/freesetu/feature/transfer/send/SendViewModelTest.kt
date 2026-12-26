@@ -1,5 +1,6 @@
 package com.manishsubah.freesetu.feature.transfer.send
 
+import androidx.lifecycle.ViewModelStore
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.DeviceKind
 import com.manishsubah.freesetu.core.domain.FileSender
@@ -22,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -45,7 +47,13 @@ class SendViewModelTest {
     private val sender = FakeSender()
     private val pairedDevices = FakePairedDevices()
     private val file = FileSource { error("The fake sender never opens the file") }
-    private val viewModel by lazy { SendViewModel(sender, pairedDevices, scheduler.timeSource) }
+    private val viewModel by lazy { newViewModel() }
+
+    private val controller by lazy {
+        SendController(sender, pairedDevices, CoroutineScope(Dispatchers.Main), scheduler.timeSource)
+    }
+
+    private fun newViewModel() = SendViewModel(controller)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
@@ -113,6 +121,23 @@ class SendViewModelTest {
         viewModel.onCancel()
         scheduler.advanceTimeBy(10.seconds)
         assertEquals(SendStep.Cancelled, step())
+    }
+
+    /** On Android, the user can swipe the app away while files are moving. */
+    @Test
+    fun aTransferGoesOnWithoutTheScreenAndIsThereWhenItOpensAgain() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        ViewModelStore().apply { put("send", viewModel) }.clear()
+        assertEquals(0, sender.stopped)
+
+        reportSent(100)
+        val reopened = newViewModel()
+        assertEquals(office, reopened.state.value.target)
+        assertEquals(100, assertIs<SendStep.Sending>(reopened.state.value.step).progress.doneBytes)
+
+        reopened.onCancel()
+        assertEquals(1, sender.stopped)
     }
 
     private fun reportSent(bytes: Long) =
@@ -187,6 +212,103 @@ class SendViewModelTest {
         assertEquals(1, sender.stopped)
         sender.report(SendEvent.WaitingForAnswer(listOf("late.txt")))
         assertEquals(SendStep.Cancelled, step())
+    }
+
+    /** Cancel can be pressed in the notification in the moment in which the transfer ends. */
+    @Test
+    fun cancellingTooLateKeepsTheResult() {
+        viewModel.onOpen(office)
+        viewModel.onCancel()
+        assertEquals(SendStep.Ready(), step())
+
+        viewModel.onFilesPicked(listOf(file))
+        val outcome = SendOutcome.Done(listOf(SentFile("a.txt")))
+        sender.report(SendEvent.Finished(outcome))
+        viewModel.onCancel()
+        assertEquals(SendStep.Ready(outcome), step())
+    }
+
+    @Test
+    fun sharedFilesWaitUntilALaptopIsChosen() {
+        val files = List(2) { file }
+        controller.share(files)
+        assertEquals(files, viewModel.state.value.sharedFiles)
+        assertEquals(emptyList(), sender.sent)
+
+        viewModel.onOpen(office)
+        assertEquals(SendUiState(office, SendStep.ReadyToSend), viewModel.state.value)
+        viewModel.onTryAgain()
+        assertEquals(listOf(Sent(office.addresses, office.key, files)), sender.sent)
+    }
+
+    @Test
+    fun sharedFilesReplaceAnOldResult() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        sender.report(SendEvent.Finished(SendOutcome.Done(listOf(SentFile("a.txt")))))
+        controller.share(listOf(file, file))
+        viewModel.onOpen(office)
+        assertEquals(SendStep.ReadyToSend, step())
+    }
+
+    @Test
+    fun sharedFilesKeepWaitingWhileAnotherTransferRuns() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        val shared = List(2) { file }
+        controller.share(shared)
+        viewModel.onOpen(home)
+        assertEquals(SendUiState(office, SendStep.OpeningFiles, shared), viewModel.state.value)
+
+        sender.report(SendEvent.Finished(SendOutcome.Done(listOf(SentFile("a.txt")))))
+        assertEquals(1, sender.sent.size)
+        viewModel.onOpen(home)
+        viewModel.onTryAgain()
+        assertEquals(Sent(home.addresses, home.key, shared), sender.sent.last())
+    }
+
+    @Test
+    fun sharedFilesAreForgottenOnRequestAndWithTheScreen() {
+        controller.share(listOf(file))
+        viewModel.onForgetShared()
+        assertEquals(emptyList(), viewModel.state.value.sharedFiles)
+
+        controller.share(listOf(file))
+        ViewModelStore().apply { put("send", viewModel) }.clear()
+        assertEquals(emptyList(), controller.state.value.sharedFiles)
+    }
+
+    @Test
+    fun removingTheLaptopKeepsSharedFiles() {
+        pairedDevices.send(office, home)
+        viewModel.onOpen(office)
+        controller.share(listOf(file))
+        pairedDevices.send(home)
+        assertEquals(SendUiState(sharedFiles = listOf(file)), viewModel.state.value)
+    }
+
+    @Test
+    fun aRefusedPermissionKeepsSharedFilesButNotOldOnes() {
+        viewModel.onOpen(office)
+        viewModel.onPermissionDenied()
+        assertEquals(SendStep.PermissionNeeded(hasFiles = false), step())
+
+        controller.share(listOf(file))
+        viewModel.onOpen(office)
+        viewModel.onPermissionDenied()
+        viewModel.onPermissionDenied()
+        assertEquals(SendStep.PermissionNeeded(hasFiles = true), step())
+        viewModel.onTryAgain()
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun tooManySharedFilesAreRefusedToo() {
+        controller.share(List(MAX_FILES_PER_TRANSFER + 1) { file })
+        viewModel.onOpen(office)
+        assertEquals(SendStep.TooManyFiles, step())
+        viewModel.onTryAgain()
+        assertEquals(emptyList(), sender.sent)
     }
 
     @Test
