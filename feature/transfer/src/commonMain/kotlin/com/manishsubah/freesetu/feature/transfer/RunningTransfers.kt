@@ -5,6 +5,7 @@ import com.manishsubah.freesetu.core.domain.SendOutcome
 import com.manishsubah.freesetu.core.domain.TransferProgress
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveStatus
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveUiState
+import com.manishsubah.freesetu.feature.transfer.receive.isReceiving
 import com.manishsubah.freesetu.feature.transfer.send.SendStep
 import com.manishsubah.freesetu.feature.transfer.send.SendUiState
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +19,12 @@ import kotlinx.coroutines.flow.merge
 enum class TransferDirection { Sending, Receiving }
 
 /** [progress] is null until the first file moves. */
-data class RunningTransfer(val direction: TransferDirection, val deviceName: String, val progress: TransferProgress?)
+data class RunningTransfer(
+    val direction: TransferDirection,
+    val deviceName: String,
+    val progress: TransferProgress?,
+    val reconnecting: Boolean = false,
+)
 
 /** When no file could even be offered, both counts are 0. */
 data class TransferResult(
@@ -48,7 +54,11 @@ class RunningTransfers(private val sending: StateFlow<SendUiState>, private val 
 
 private fun SendUiState.running(): RunningTransfer? {
     if (step !is SendStep.Running) return null
-    return RunningTransfer(TransferDirection.Sending, target?.name.orEmpty(), (step as? SendStep.Sending)?.progress)
+    val retry = step as? SendStep.Reconnecting
+    return RunningTransfer(
+        TransferDirection.Sending, target?.name.orEmpty(),
+        retry?.progress ?: (step as? SendStep.Sending)?.progress, reconnecting = retry != null,
+    )
 }
 
 private fun SendUiState.result(): TransferResult? {
@@ -59,8 +69,11 @@ private fun SendUiState.result(): TransferResult? {
 }
 
 private fun ReceiveUiState.running(): RunningTransfer? {
-    val status = (this as? ReceiveUiState.Listening)?.transfer as? ReceiveStatus.Receiving ?: return null
-    return RunningTransfer(TransferDirection.Receiving, senderName.orEmpty(), status.progress)
+    if (this !is ReceiveUiState.Listening || !isReceiving) return null
+    return RunningTransfer(
+        TransferDirection.Receiving, senderName.orEmpty(),
+        (transfer as? ReceiveStatus.Receiving)?.progress, reconnecting = transfer is ReceiveStatus.Waiting,
+    )
 }
 
 private fun ReceiveUiState.result(): TransferResult? {

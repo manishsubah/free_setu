@@ -4,6 +4,9 @@ import kotlin.jvm.JvmInline
 
 /** A file the user chose to send. */
 fun interface FileSource {
+    /** Local reference only. Android may require the user to grant access again. */
+    fun reference(): String? = null
+
     /** Blocks the thread. Throws an IOException when the file cannot be read. */
     fun open(): OpenFile
 }
@@ -17,8 +20,16 @@ interface OpenFile : AutoCloseable {
     fun read(buffer: ByteArray): Int
 }
 
+/** Resolve once per accepted batch, using only local metadata for a resume. */
+fun interface ReceiveDestination {
+    suspend fun forTransfer(resume: UnfinishedTransfer?): FileSink
+}
+
 /** The place where received files are saved. Every function blocks the thread. */
-interface FileSink {
+interface FileSink : ReceiveDestination {
+    override suspend fun forTransfer(resume: UnfinishedTransfer?) = this
+    val customFolder: String? get() = null
+
     fun hasSpaceFor(size: Long): Boolean
 
     fun create(name: SafeFileName): IncomingFile

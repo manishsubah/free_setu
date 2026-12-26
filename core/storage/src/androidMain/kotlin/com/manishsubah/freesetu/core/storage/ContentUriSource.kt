@@ -14,6 +14,8 @@ private const val FALLBACK_NAME = "file"
 /** A file from Android's file picker. Android gives the app a content URI and never a path. */
 class ContentUriSource(private val resolver: ContentResolver, private val uri: Uri) : FileSource {
 
+    override fun reference() = uri.toString()
+
     override fun open(): OpenFile = try {
         val details = queryDetails()
         val descriptor = resolver.openFileDescriptor(uri, "r") ?: throw IOException("The file is not available")

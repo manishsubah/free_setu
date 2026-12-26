@@ -80,6 +80,12 @@
         <item quantity="other">Saved %1$d files in Downloads, Free Setu</item>
     </plurals>
     <string name="received_some">Saved %1$d of %2$d files in Downloads, Free Setu</string>
+    <string name="desktop_received">Saved %1$s</string>
+    <plurals name="desktop_received_files">
+        <item quantity="one">Saved %1$d file</item>
+        <item quantity="other">Saved %1$d files</item>
+    </plurals>
+    <string name="desktop_received_some">Saved %1$d of %2$d files</string>
     <string name="nothing_saved">Nothing was saved.</string>
     <string name="file_saved">Saved</string>
     <string name="receive_cancelled">Cancelled by the sender</string>
@@ -89,4 +95,41 @@
     <string name="receive_no_space">Not enough free space</string>
     <string name="receive_cannot_save">Could not be saved</string>
     <string name="listen_failed">This device cannot receive files right now. Restart the app to try again.</string>
+    <string name="resume_title">Unfinished sends</string>
+    <string name="resume_action">Resume</string>
+    <string name="forget_send">Forget</string>
+    <string name="forget_question">Forget this unfinished send?</string>
+    <string name="forget_help">This removes the resume option on this device. Your original files are kept.</string>
+    <string name="resume_unavailable">This transfer is no longer available. Choose files to start a new send.</string>
+    <string name="need_originals">Choose the original files again in the same order to restore read access.</string>
+    <string name="wrong_originals">The selection did not match. Choose the same files in their original order.</string>
+    <string name="select_originals">Choose originals</string>
+    <string name="new_send">Send new files</string>
+    <string name="retry_number">Reconnecting… Attempt %1$d of %2$d</string>
+    <string name="repair_file">Checking the file again. It may need to restart from the beginning.</string>
+    <string name="waiting_resume">Waiting for the sender to reconnect…</string>
+    <string name="resume_count">%1$d of %2$d files saved · %3$s total</string>
+    <string name="resume_device">Reconnecting to %1$s…</string>
+    <string name="history_title">History</string>
+    <string name="history_all">All</string>
+    <string name="history_sent">Sent</string>
+    <string name="history_received">Received</string>
+    <string name="history_to">Sent to %1$s</string>
+    <string name="history_from">Received from %1$s</string>
+    <string name="history_empty">Completed transfers will appear here.</string>
+    <string name="history_empty_sent">No files sent yet.</string>
+    <string name="history_empty_received">No files received yet.</string>
+    <string name="history_loading">Loading history…</string>
+    <string name="history_failed">Could not load history.</string>
+    <string name="history_retry">Try again</string>
+    <string name="history_newer">Newer</string>
+    <string name="history_older">Older</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_confirm">Clear all history?</string>
+    <string name="history_explain">This removes all sent and received entries on this device. Your files and unfinished transfers will stay.</string>
+    <string name="history_clear_failed">Could not clear history. Please try again.</string>
+    <string name="history_downloads">Open Downloads</string>
+    <string name="history_downloads_failed">Could not open Downloads. Look for Free Setu in your Downloads folder.</string>
+    <string name="history_folder">Open download folder</string>
+    <string name="history_folder_failed">Could not open the download folder. Check the folder in Settings.</string>
 </resources>

@@ -6,7 +6,7 @@ private const val OFFER_LIMIT = 2 * 1024 * 1024
 /** The numbers are part of the protocol. Never change or reuse one. */
 internal enum class FrameType(val code: Int, val maxLength: Int) {
     Offer(1, OFFER_LIMIT),
-    Answer(2, CONTROL_LIMIT),
+    Answer(2, 24 * 1024), // Up to 1,000 decimal Long offsets and JSON separators.
     FileStart(3, CONTROL_LIMIT),
     FileData(4, FrameHeader.MAX_DATA_LENGTH),
     FileEnd(5, CONTROL_LIMIT),

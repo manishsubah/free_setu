@@ -27,9 +27,17 @@ sealed interface SendStep {
     data class PermissionNeeded(val hasFiles: Boolean) : SendStep
     data object TooManyFiles : SendStep
     data object Cancelled : SendStep
+    data class NeedsOriginals(val id: String, val mismatch: Boolean = false) : SendStep
+    data object ResumeUnavailable : SendStep
 
     sealed interface Running : SendStep
     data object OpeningFiles : Running
     data class WaitingForAnswer(val fileNames: List<String>) : Running
+    data class Reconnecting(
+        val attempt: Int,
+        val limit: Int,
+        val repairing: Boolean,
+        val progress: TransferProgress?,
+    ) : Running
     data class Sending(val progress: TransferProgress, val speed: TransferSpeed? = null) : Running
 }

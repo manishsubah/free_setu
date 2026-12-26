@@ -10,9 +10,10 @@ import kotlinx.coroutines.async
 
 /**
  * One file, from its creation to its final name. It lives in its own coroutine, so the slow steps of several files
- * can overlap. That coroutine also owns the file: however the transfer ends, an incomplete file is deleted.
+ * can overlap. That coroutine also owns the file: however the transfer ends, only a recorded interruption keeps a partial file.
  */
-internal class SavingFile(scope: CoroutineScope, private val name: String, create: () -> IncomingFile) {
+internal class SavingFile(scope: CoroutineScope, private val name: String, val index: Int, create: () -> IncomingFile) {
+    var canKeep: () -> Boolean = { false }
     private val opened = CompletableDeferred<IncomingFile>()
     private val ending = CompletableDeferred<ReceiveFailure?>()
     private val result = scope.async { save(create) }
@@ -32,6 +33,7 @@ internal class SavingFile(scope: CoroutineScope, private val name: String, creat
         create().use { file ->
             opened.complete(file)
             val failure = ending.await()
+            if (failure == ReceiveFailure.Interrupted && canKeep()) file.keep()
             ReceivedFile(if (failure == null) file.finish().value else name, failure)
         }
     } catch (e: IOException) {

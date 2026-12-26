@@ -23,12 +23,13 @@ sealed interface ReceiveUiState {
 }
 
 internal val ReceiveUiState.isReceiving
-    get() = this is ReceiveUiState.Listening && transfer is ReceiveStatus.Receiving
+    get() = this is ReceiveUiState.Listening && (transfer is ReceiveStatus.Receiving || transfer is ReceiveStatus.Waiting)
 
 /** Asks whether to accept the [files] from the device with this name. */
 data class ReceiveQuestion(val senderName: String, val files: List<FileOffer>)
 
 sealed interface ReceiveStatus {
     data class Receiving(val progress: TransferProgress, val speed: TransferSpeed? = null) : ReceiveStatus
+    data class Waiting(val fileName: String) : ReceiveStatus
     data class Finished(val files: List<ReceivedFile>) : ReceiveStatus
 }

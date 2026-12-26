@@ -1,5 +1,6 @@
 package com.manishsubah.freesetu.feature.devices
 
+import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -49,6 +50,7 @@ import com.manishsubah.freesetu.feature.devices.resources.remove_failed
 import com.manishsubah.freesetu.feature.devices.resources.remove_help
 import com.manishsubah.freesetu.feature.devices.resources.remove_question
 import com.manishsubah.freesetu.feature.devices.resources.search_refused
+import com.manishsubah.freesetu.feature.devices.resources.tap_to_resume
 import com.manishsubah.freesetu.feature.devices.resources.tap_to_send
 import com.manishsubah.freesetu.feature.devices.resources.try_again
 import org.jetbrains.compose.resources.painterResource
@@ -63,6 +65,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun DevicesScreen(
     onSendTo: (PairedDevice, List<PeerAddress>) -> Unit,
     viewModel: DevicesViewModel = koinViewModel(),
+    resumable: Set<KeyFingerprint> = emptySet(),
     aboveDevices: @Composable ColumnScope.() -> Unit,
     belowDevices: @Composable ColumnScope.() -> Unit,
 ) {
@@ -71,7 +74,7 @@ fun DevicesScreen(
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.devices_title))
         aboveDevices()
-        DeviceList(state, onSendTo, onRemove = viewModel::onRemove, onRetry = viewModel::onRetry)
+        DeviceList(state, resumable, onSendTo, onRemove = viewModel::onRemove, onRetry = viewModel::onRetry)
         ((state as? DevicesUiState.Paired)?.search as? Search.NotAllowed)?.let {
             if (it.isRefused) ErrorMessage(stringResource(Res.string.search_refused))
             SecondaryButton(stringResource(Res.string.find_devices), askForLocalNetwork)
@@ -86,6 +89,7 @@ fun DevicesScreen(
 @Composable
 private fun DeviceList(
     state: DevicesUiState,
+    resumable: Set<KeyFingerprint>,
     onSendTo: (PairedDevice, List<PeerAddress>) -> Unit,
     onRemove: (PairedDevice) -> Unit,
     onRetry: () -> Unit,
@@ -104,7 +108,7 @@ private fun DeviceList(
                     // Without an address, only the other device can connect.
                     val addresses = state.addressesOf(device)
                     val onSend = if (addresses.isEmpty()) null else ({ onSendTo(device, addresses) })
-                    DeviceRow(device, state.isNearby(device), onSend, onRemove)
+                    DeviceRow(device, state.isNearby(device), device.key in resumable, onSend, onRemove)
                 }
             }
             if (state.hasRemoveFailed) ErrorMessage(stringResource(Res.string.remove_failed))
@@ -116,6 +120,7 @@ private fun DeviceList(
 private fun DeviceRow(
     device: PairedDevice,
     isNearby: Boolean,
+    canResume: Boolean,
     onSend: (() -> Unit)?,
     onRemove: (PairedDevice) -> Unit,
 ) {
@@ -130,7 +135,8 @@ private fun DeviceRow(
     if (onSend != null) {
         Card(onClick = onSend, modifier = modifier) {
             val status = if (isNearby) stringResource(Res.string.nearby) else kind
-            DeviceInfo(device, stringResource(Res.string.tap_to_send, status), onRemove)
+            val hint = if (canResume) Res.string.tap_to_resume else Res.string.tap_to_send
+            DeviceInfo(device, stringResource(hint, status), onRemove)
         }
     } else {
         Card(modifier) { DeviceInfo(device, kind, onRemove) }

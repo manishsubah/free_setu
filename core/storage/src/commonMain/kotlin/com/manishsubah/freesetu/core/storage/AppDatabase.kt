@@ -1,5 +1,6 @@
 package com.manishsubah.freesetu.core.storage
 
+import androidx.room3.AutoMigration
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
@@ -34,9 +35,21 @@ internal interface PairedDeviceDao {
     suspend fun remove(key: String)
 }
 
-@Database(entities = [PairedDeviceRow::class], version = 1)
+@Database(
+    entities = [PairedDeviceRow::class, TransferRow::class, HistoryRow::class, LocalNameRow::class, DownloadFolderRow::class],
+    version = 6,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
+    ],
+)
 @ConstructedBy(AppDatabaseConstructor::class)
 internal abstract class AppDatabase : RoomDatabase() {
+    abstract fun downloadFolder(): DownloadFolderDao
+    abstract fun localName(): LocalNameDao
+    abstract fun history(): HistoryDao
+    abstract fun unfinished(): TransferDao
     abstract fun pairedDevices(): PairedDeviceDao
 }
 

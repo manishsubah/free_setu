@@ -140,6 +140,13 @@ class ReceiveViewModelTest {
         }
     }
 
+    @Test
+    fun resumeRestoresSenderNameWithoutAnOffer() = runTest(UnconfinedTestDispatcher()) {
+        val model = listeningViewModel(setOf(phoneKey))
+        listener.send(ListenerEvent.Receiving(TransferProgress("a", 1, 1, 1, 2), phoneKey))
+        assertEquals("Phone", model.listening().senderName)
+    }
+
     /** The notification shows it, also after the network has changed and the port with it. */
     @Test
     fun remembersWhoIsSending() = runTest(UnconfinedTestDispatcher()) {
@@ -334,6 +341,29 @@ class ReceiveViewModelTest {
         assertEquals(ReceiveUiState.Starting, newViewModel().state.value)
         pairedDevices.send()
         assertEquals(2, listener.starts)
+    }
+
+    @Test
+    fun waitingSurvivesScreenClosureAndANewProgressEventCancelsItsTimeout() {
+        val model = listeningViewModel()
+        val files = listOf(ReceivedFile("a", ReceiveFailure.Interrupted))
+        listener.send(ListenerEvent.Finished(files, awaitingResume = true))
+        assertEquals(ReceiveStatus.Waiting("a"), model.listening().transfer)
+        model.closeScreen()
+        scheduler.advanceTimeBy(10.seconds)
+        assertTrue(listener.isListening)
+        reportReceived(5)
+        scheduler.advanceTimeBy(55.seconds)
+        assertIs<ReceiveStatus.Receiving>(model.listening().transfer)
+    }
+
+    @Test
+    fun waitingEndsWhenNoSenderReturns() {
+        val model = listeningViewModel()
+        val files = listOf(ReceivedFile("a", ReceiveFailure.Interrupted))
+        listener.send(ListenerEvent.Finished(files, awaitingResume = true))
+        scheduler.advanceTimeBy(61.seconds)
+        assertEquals(ReceiveStatus.Finished(files), model.listening().transfer)
     }
 
     private fun reportReceived(bytes: Long) =

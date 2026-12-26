@@ -33,7 +33,7 @@ class TlsMatchingGuest(
     private val connector: TlsPeerConnector,
     private val pairedDevices: PairedDevices,
     private val receivingPort: () -> Int?,
-    private val ownDevice: () -> OwnDevice,
+    private val ownDevice: suspend () -> OwnDevice,
 ) : MatchingGuest {
 
     override suspend fun pair(

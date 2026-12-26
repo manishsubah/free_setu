@@ -38,15 +38,15 @@ sealed interface ListenerEvent {
     /** Sent once after [Ready], and again when this device joins or leaves a network. */
     data class NetworkChanged(val isOnNetwork: Boolean) : ListenerEvent
 
-    data class Receiving(val progress: TransferProgress) : ListenerEvent
+    data class Receiving(val progress: TransferProgress, val resumedSender: KeyFingerprint? = null) : ListenerEvent
 
     /**
      * An accepted transfer is over, or the sender left before the user answered. Lists every file that was offered.
      */
-    data class Finished(val files: List<ReceivedFile>) : ListenerEvent
+    data class Finished(val files: List<ReceivedFile>, val awaitingResume: Boolean = false) : ListenerEvent
 }
 
-/** Without a [failure] the file was saved as [name]. Otherwise nothing is left of it. */
+/** Without a [failure] the file was saved as [name]. An interrupted attempt may retain a private partial file. */
 data class ReceivedFile(val name: String, val failure: ReceiveFailure? = null)
 
 enum class ReceiveFailure {

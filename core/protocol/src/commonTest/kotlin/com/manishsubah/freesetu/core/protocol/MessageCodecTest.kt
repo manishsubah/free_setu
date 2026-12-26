@@ -12,6 +12,9 @@ class MessageCodecTest {
     fun everyMessageArrivesUnchanged() {
         val messages = listOf(
             Offer(listOf(file("photo.jpg", 3_700_000), file("empty.txt", 0), file("फ़ोटो 😀.png", Long.MAX_VALUE - 3_700_000))),
+            Offer(listOf(file("résumé", 9)), "026e9a31-40cc-48b7-97c1-88f7727e9022", resume = true),
+            Answer(Decision.Accepted, listOf(null, 0L, 5_000_000_000L)),
+            Answer(Decision.Accepted, List(Offer.MAX_FILES) { Long.MAX_VALUE }),
             FileStart(0),
             FileStart(Offer.MAX_FILES - 1),
             FileEnd("0123456789abcdef".repeat(4)),
@@ -20,7 +23,7 @@ class MessageCodecTest {
             FileResult(isSaved = false),
             Complete,
             Cancel,
-        ) + Decision.entries.map(::Answer)
+        ) + Decision.entries.map { Answer(it) }
 
         messages.forEach { assertEquals(it, decodeFrame(MessageCodec.encode(it))) }
     }

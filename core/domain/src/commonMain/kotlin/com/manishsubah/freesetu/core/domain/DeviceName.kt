@@ -15,6 +15,15 @@ value class DeviceName private constructor(val value: String) {
         /** An invisible character that joins emoji, so it is needed. */
         private const val EMOJI_JOINER = '\u200D'
 
+        /** Local edits must be valid as entered. Only ordinary spacing is normalized. */
+        fun edited(input: String): DeviceName? {
+            if (input.length > MAX_LENGTH || input.any {
+                    it.isISOControl() || isInvisible(it) || it == '\u2028' || it == '\u2029'
+                }) return null
+            if (input.encodeToByteArray().decodeToString() != input) return null
+            return from(input)
+        }
+
         /** Returns null when nothing readable is left. */
         fun from(untrusted: String): DeviceName? {
             val oneLine = untrusted

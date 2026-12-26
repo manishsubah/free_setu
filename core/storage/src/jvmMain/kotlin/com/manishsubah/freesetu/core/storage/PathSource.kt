@@ -13,6 +13,8 @@ import kotlin.io.path.name
 /** A file that the user chose on a computer. */
 class PathSource(private val path: Path) : FileSource {
 
+    override fun reference() = path.toAbsolutePath().toString()
+
     override fun open(): OpenFile {
         if (!path.isRegularFile()) throw IOException("This is not a file")
         return OpenPath(path.name, path.fileSize(), path.inputStream())

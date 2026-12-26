@@ -19,6 +19,15 @@ class SpeedMeterTest {
     private var total = 100 * MB
 
     @Test
+    fun aRestartFromZeroResetsTheSpeedWindow() {
+        measure()
+        moveFor(seconds = 3, bytesPerSecond = MB)
+        done = 0
+        assertNull(measure())
+        assertEquals(2 * MB, moveFor(seconds = 2, bytesPerSecond = 2 * MB)?.bytesPerSecond)
+    }
+
+    @Test
     fun saysNothingBeforeItHasMeasuredForTwoSeconds() {
         assertNull(measure())
         assertNull(moveFor(seconds = 1, bytesPerSecond = 2 * MB))

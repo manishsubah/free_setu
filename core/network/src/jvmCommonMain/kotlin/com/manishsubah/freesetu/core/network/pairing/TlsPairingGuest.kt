@@ -20,7 +20,7 @@ class TlsPairingGuest(
     private val connector: TlsPeerConnector,
     private val pairedDevices: PairedDevices,
     private val receivingPort: () -> Int?,
-    private val ownDevice: () -> OwnDevice,
+    private val ownDevice: suspend () -> OwnDevice,
 ) : PairingGuest {
 
     override suspend fun pair(invitation: PairingInvitation): PairingOutcome {

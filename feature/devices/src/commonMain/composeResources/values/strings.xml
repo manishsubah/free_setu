@@ -16,4 +16,5 @@
     <string name="remove">Remove</string>
     <string name="keep">Keep</string>
     <string name="remove_failed">The device could not be removed. Try again.</string>
+    <string name="tap_to_resume">%1$s · Tap to resume or send</string>
 </resources>

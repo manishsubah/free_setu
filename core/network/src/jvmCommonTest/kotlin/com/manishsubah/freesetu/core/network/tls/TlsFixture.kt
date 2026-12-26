@@ -1,15 +1,16 @@
 package com.manishsubah.freesetu.core.network.tls
 
 import com.manishsubah.freesetu.core.domain.PeerAddress
+import com.manishsubah.freesetu.core.domain.UnfinishedTransfers
 import com.manishsubah.freesetu.core.network.transfer.TlsFileSender
+import java.net.InetSocketAddress
+import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import java.net.InetSocketAddress
-import kotlin.test.assertIs
 
 /** A phone and a laptop that already trust each other, connected by real TLS on this device. */
 internal class TlsFixture {
@@ -17,8 +18,8 @@ internal class TlsFixture {
     val phone = newTestIdentity()
     val stranger = newTestIdentity()
 
-    fun sender(from: DeviceIdentity = phone, idleTimeout: Duration = 10.seconds) =
-        TlsFileSender(TlsPeerConnector(Dispatchers.IO) { from }, Dispatchers.IO, idleTimeout)
+    fun sender(from: DeviceIdentity = phone, idleTimeout: Duration = 10.seconds, transfers: UnfinishedTransfers? = null) =
+        TlsFileSender(TlsPeerConnector(Dispatchers.IO) { from }, Dispatchers.IO, idleTimeout, transfers)
 
     /** Connects as the phone, but leaves every message to the test. */
     suspend fun connect(address: PeerAddress): SecureConnection =

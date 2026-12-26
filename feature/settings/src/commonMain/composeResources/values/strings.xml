@@ -4,4 +4,23 @@
     <string name="own_key_help">Other devices recognize this one by its key. It is safe to show it to them.</string>
     <string name="loading_key">Reading the key…</string>
     <string name="key_failed">This device’s key could not be read. Restart the app.</string>
+    <string name="device_name">Device name</string>
+    <string name="name_loading">Reading device name…</string>
+    <string name="name_failed">Could not read the device name.</string>
+    <string name="name_help">Nearby devices see this name during pairing. Pair again to update a saved name.</string>
+    <string name="edit_name">Edit name</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Try again</string>
+    <string name="reset">Use system name</string>
+    <string name="reset_preview">Use “%1$s” and follow future changes to the system name?</string>
+    <string name="confirm_reset">Use system name</string>
+    <string name="name_invalid">Enter a visible name of up to %1$d characters without control characters.</string>
+    <string name="name_change_failed">Could not change the name. Please try again.</string>
+    <string name="folder_title">Download folder</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="open_folder">Open folder</string>
+    <string name="default_folder">Restore default</string>
+    <string name="folder_help">New transfers go here. Existing files and interrupted transfers stay in their original folder.</string>
+    <string name="folder_failed">Could not use this folder. Check access or choose another folder.</string>
 </resources>

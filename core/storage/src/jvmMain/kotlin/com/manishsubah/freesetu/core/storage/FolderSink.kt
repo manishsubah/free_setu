@@ -10,11 +10,20 @@ import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.OpenOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardOpenOption.APPEND
 import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
+import kotlin.io.path.deleteIfExists
+import kotlin.io.path.getLastModifiedTime
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.name
 
 private const val COUNTED_NAMES = 100
 private const val RANDOM_NAMES = 10
@@ -25,19 +34,32 @@ private val PARTIAL_NAME = Regex("""\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\
 private val TIME_TO_CONTINUE = Duration.ofDays(7)
 
 /** Saves received files in [folder], and creates the folder when it is first needed. */
-class FolderSink(folder: Path) : FileSink, PartialFiles {
+class FolderSink(folder: Path, private val custom: Boolean = false) : FileSink, PartialFiles {
 
     private val folder = folder.toAbsolutePath().normalize()
 
+    override val customFolder = if (custom) this.folder.toString() else null
+    private val prefix = if (custom) ".free-setu-" else "."
+
+    private fun isPartial(name: String) =
+        name.startsWith(prefix) && PARTIAL_NAME.matches("." + name.removePrefix(prefix))
+
+    private fun verifyFolder() {
+        if (custom && (folder.toRealPath() != folder || !Files.isDirectory(folder, NOFOLLOW_LINKS))) {
+            throw IOException("The download folder changed")
+        }
+    }
+
     override fun hasSpaceFor(size: Long): Boolean {
+        verifyFolder()
         val existing = generateSequence(folder) { it.parent }.first { Files.exists(it) }
         return Files.getFileStore(existing).usableSpace > size
     }
 
     override fun create(name: SafeFileName): IncomingFile {
-        Files.createDirectories(folder)
+        if (custom) verifyFolder() else Files.createDirectories(folder)
         deleteExpired
-        return PartialFile(name, folder.resolve(".${UUID.randomUUID()}.part"), CREATE_NEW)
+        return PartialFile(name, folder.resolve("$prefix${UUID.randomUUID()}.part"), CREATE_NEW)
     }
 
     override fun read(id: PartialFileId): OpenFile? = existingPartial(id)?.let { PathSource(it).open() }
@@ -51,18 +73,22 @@ class FolderSink(folder: Path) : FileSink, PartialFiles {
 
     private fun existingPartial(id: PartialFileId): Path? {
         // Only names that this class gives, so an id can never lead to another file.
-        if (!PARTIAL_NAME.matches(id.value)) return null
+        if (!isPartial(id.value)) return null
+        verifyFolder()
         return folder.resolve(id.value).takeIf { it.isRegularFile(NOFOLLOW_LINKS) }
     }
 
     /** A crash or a lost connection can leave them behind, and the user cannot see them. */
     private val deleteExpired by lazy {
         val oldest = Instant.now().minus(TIME_TO_CONTINUE)
-        folder.listDirectoryEntries().filter { PARTIAL_NAME.matches(it.name) }.forEach {
-            try {
-                if (it.getLastModifiedTime(NOFOLLOW_LINKS).toInstant() < oldest) it.deleteIfExists()
-            } catch (_: IOException) {
-                // It must not stop a new file from being received. The next start tries again.
+        Files.newDirectoryStream(folder, "$prefix*.part").use { entries ->
+            for (path in entries) {
+                if (!isPartial(path.name) || !path.isRegularFile(NOFOLLOW_LINKS)) continue
+                try {
+                    if (path.getLastModifiedTime(NOFOLLOW_LINKS).toInstant() < oldest) path.deleteIfExists()
+                } catch (_: IOException) {
+                    // A locked partial must not block other transfers.
+                }
             }
         }
     }
@@ -74,13 +100,15 @@ class FolderSink(folder: Path) : FileSink, PartialFiles {
         howToOpen: OpenOption,
     ) : IncomingFile {
         override val id = PartialFileId(partial.name)
-        private val output = Files.newOutputStream(partial, howToOpen, WRITE)
+        private val output = Files.newOutputStream(partial, howToOpen, WRITE, NOFOLLOW_LINKS)
         private var isKept = false
 
         override fun write(buffer: ByteArray, count: Int) = output.write(buffer, 0, count)
 
         override fun finish(): SafeFileName {
             output.close()
+            verifyFolder()
+            if (!partial.isRegularFile(NOFOLLOW_LINKS)) throw IOException("Missing partial file")
             val (finalName, finalPath) = reserve()
             try {
                 // REPLACE_EXISTING deletes the empty file first, and then another transfer could take its name.
@@ -98,7 +126,10 @@ class FolderSink(folder: Path) : FileSink, PartialFiles {
 
         override fun close() {
             output.close()
-            if (!isKept) Files.deleteIfExists(partial)
+            if (!isKept) {
+                verifyFolder()
+                Files.deleteIfExists(partial)
+            }
         }
 
         /** Creates an empty file under a free name first, so two transfers can never pick the same one. */

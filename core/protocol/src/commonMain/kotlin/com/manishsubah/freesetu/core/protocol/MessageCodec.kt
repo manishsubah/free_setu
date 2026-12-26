@@ -47,8 +47,12 @@ object MessageCodec {
 
     /** What an offer looks like on the network. Names in here are not safe yet, so this class stays private. */
     @Serializable
-    private class OfferJson(val files: List<FileJson>) {
-        fun toOffer() = Offer(files.map { FileOffer(it.safeName(), it.size) })
+    private class OfferJson(
+        val files: List<FileJson>,
+        val transferId: String? = null,
+        val resume: Boolean = false,
+    ) {
+        fun toOffer() = Offer(files.map { FileOffer(it.safeName(), it.size) }, transferId, resume)
     }
 
     @Serializable
@@ -59,5 +63,5 @@ object MessageCodec {
         }
     }
 
-    private fun Offer.toJson() = OfferJson(files.map { FileJson(it.name.value, it.size) })
+    private fun Offer.toJson() = OfferJson(files.map { FileJson(it.name.value, it.size) }, transferId, resume)
 }

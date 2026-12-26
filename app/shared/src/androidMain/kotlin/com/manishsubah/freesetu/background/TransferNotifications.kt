@@ -46,11 +46,16 @@ internal class TransferNotifications(private val context: Context) {
         val isSending = transfer.direction == TransferDirection.Sending
         val title = if (isSending) R.string.transfer_sending else R.string.transfer_receiving
         val progress = transfer.progress
+        val detail = when {
+            transfer.reconnecting && isSending -> context.getString(R.string.transfer_reconnecting)
+            transfer.reconnecting -> context.getString(R.string.transfer_waiting_resume)
+            else -> progress?.let(::fileText) ?: context.getString(R.string.transfer_waiting)
+        }
         return ongoing()
             .setContentTitle(context.getString(title, transfer.deviceName))
-            .setContentText(progress?.let(::fileText) ?: context.getString(R.string.transfer_waiting))
+            .setContentText(detail)
             .setProgress(PERCENT, ((progress?.fraction ?: 0f) * PERCENT).toInt(), progress == null)
-            .addAction(cancelAction(transfer.direction))
+            .apply { if (isSending || !transfer.reconnecting) addAction(cancelAction(transfer.direction)) }
             .build()
     }
 

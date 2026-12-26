@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Free Setu Android adaptive foreground</title>
+  <desc id="desc">The Free Setu phone, laptop, bridge and file, scaled into Android's adaptive-icon safe zone on a transparent background.</desc>
+  <!-- 86% keeps the mark inside the inner 66dp of a 108dp adaptive icon, so OEM masks do not crop the devices. -->
+  <g transform="translate(256 256) scale(0.86) translate(-256 -256)">
+    <rect x="84" y="196" width="136" height="236" rx="36" fill="#F4FBF8"/>
+    <rect x="110" y="228" width="84" height="160" rx="14" fill="#0A3F39"/>
+    <rect x="136" y="400" width="32" height="8" rx="4" fill="#8AADA6"/>
+
+    <rect x="286" y="236" width="148" height="116" rx="18" fill="#F4FBF8"/>
+    <rect x="306" y="256" width="108" height="76" rx="10" fill="#0A3F39"/>
+    <path d="M268 356h184c8 0 14 6 14 14v2c0 10-8 18-18 18H268c-10 0-18-8-18-18v-2c0-8 6-14 14-14z" fill="#F4FBF8"/>
+    <rect x="338" y="368" width="44" height="7" rx="3.5" fill="#8AADA6"/>
+
+    <path d="M152 204 C176 148 336 148 360 248" fill="none" stroke="#042824" stroke-opacity="0.26" stroke-width="42" stroke-linecap="round"/>
+    <path d="M152 200 C176 144 336 144 360 244" fill="none" stroke="#9EF2E4" stroke-width="32" stroke-linecap="round"/>
+    <path d="M176 176 C214 142 304 142 338 196" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="6" stroke-linecap="round"/>
+
+    <g transform="translate(256 164)">
+      <path d="M-32-42h38l26 26v62c0 9-7 16-16 16H-32c-9 0-16-7-16-16V-26c0-9 7-16 16-16z" fill="#FFFFFF"/>
+      <path d="M6-42v18c0 7 5 12 12 12h18z" fill="#7DCCC0"/>
+      <rect x="-18" y="6" width="32" height="6" rx="3" fill="#0A4A43" opacity="0.30"/>
+      <rect x="-18" y="18" width="22" height="6" rx="3" fill="#0A4A43" opacity="0.18"/>
+    </g>
+  </g>
+</svg>

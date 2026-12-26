@@ -16,6 +16,7 @@ import com.manishsubah.freesetu.feature.transfer.resources.no_network
 import com.manishsubah.freesetu.feature.transfer.resources.receive_title
 import com.manishsubah.freesetu.feature.transfer.resources.receiving
 import com.manishsubah.freesetu.feature.transfer.resources.starting
+import com.manishsubah.freesetu.feature.transfer.resources.waiting_resume
 import com.manishsubah.freesetu.feature.transfer.ui.TransferProgressBar
 import org.jetbrains.compose.resources.stringResource
 
@@ -36,6 +37,11 @@ fun ReceiveSection(viewModel: ReceiveViewModel) {
 @Composable
 private fun ListeningContent(state: ReceiveUiState.Listening, onCancel: () -> Unit) {
     val transfer = state.transfer
+    if (transfer is ReceiveStatus.Waiting) {
+        LoadingMessage(stringResource(Res.string.waiting_resume))
+        Text(transfer.fileName, textAlign = TextAlign.Center)
+        return
+    }
     if (transfer is ReceiveStatus.Receiving) {
         Text(
             text = stringResource(Res.string.receiving, transfer.progress.fileName),

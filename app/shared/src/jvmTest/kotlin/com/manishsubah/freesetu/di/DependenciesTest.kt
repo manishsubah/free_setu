@@ -5,9 +5,11 @@ import com.manishsubah.freesetu.feature.devices.DevicesViewModel
 import com.manishsubah.freesetu.feature.pairing.match.ChooseDeviceViewModel
 import com.manishsubah.freesetu.feature.pairing.match.ShowAddressViewModel
 import com.manishsubah.freesetu.feature.pairing.show.ShowCodeViewModel
+import com.manishsubah.freesetu.feature.settings.DeviceNameViewModel
 import com.manishsubah.freesetu.feature.settings.SettingsViewModel
 import com.manishsubah.freesetu.feature.transfer.FilePicker
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveViewModel
+import com.manishsubah.freesetu.feature.transfer.history.HistoryViewModel
 import com.manishsubah.freesetu.feature.transfer.send.SendViewModel
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -36,6 +38,7 @@ class DependenciesTest {
     fun everythingTheScreensNeedCanBeCreated() {
         val koin = koinApplication { modules(platformModules()) }.koin
         assertEquals(DeviceKind.Laptop, koin.get<DeviceKind>())
+        koin.get<HistoryViewModel>()
         koin.get<SendViewModel>()
         koin.get<FilePicker>()
         koin.get<ReceiveViewModel>()
@@ -44,5 +47,7 @@ class DependenciesTest {
         koin.get<ChooseDeviceViewModel>()
         koin.get<DevicesViewModel>()
         koin.get<SettingsViewModel>()
+        koin.get<com.manishsubah.freesetu.feature.settings.DownloadFolderViewModel>()
+        koin.get<DeviceNameViewModel>()
     }
 }

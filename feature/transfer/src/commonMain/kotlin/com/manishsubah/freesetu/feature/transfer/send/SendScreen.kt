@@ -18,6 +18,10 @@ import com.manishsubah.freesetu.core.domain.SendOutcome
 import com.manishsubah.freesetu.feature.transfer.FilePicker
 import com.manishsubah.freesetu.feature.transfer.resources.Res
 import com.manishsubah.freesetu.feature.transfer.resources.cancel
+import com.manishsubah.freesetu.feature.transfer.resources.new_send
+import com.manishsubah.freesetu.feature.transfer.resources.repair_file
+import com.manishsubah.freesetu.feature.transfer.resources.resume_unavailable
+import com.manishsubah.freesetu.feature.transfer.resources.retry_number
 import com.manishsubah.freesetu.feature.transfer.resources.choose_files
 import com.manishsubah.freesetu.feature.transfer.resources.opening_files
 import com.manishsubah.freesetu.feature.transfer.resources.permission_needed
@@ -42,6 +46,9 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, filePicker: FilePic
         LaunchedEffect(Unit) { onBack() }
         return
     }
+    val pending by viewModel.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(target.key) { viewModel.refresh() }
+    val batches = pending.filter { it.peer == target.key }
     val openPicker = filePicker.rememberLauncher(viewModel::onFilesPicked)
     val chooseFiles = rememberLocalNetworkPermission { isGranted ->
         if (isGranted) openPicker() else viewModel.onPermissionDenied()
@@ -51,10 +58,20 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, filePicker: FilePic
         if (isGranted) viewModel.onTryAgain() else viewModel.onPermissionDenied()
     }
 
-    if (state.step == SendStep.ReadyToSend) LaunchedEffect(Unit) { sendKnownFiles() }
+    val step = state.step
+    if (step == SendStep.ReadyToSend) LaunchedEffect(Unit) { sendKnownFiles() }
     ScreenColumn {
         ScreenTitle(stringResource(Res.string.send_title, target.name), onBack = onBack)
-        SendContent(state.step, chooseFiles, onTryAgain = sendKnownFiles, onCancel = viewModel::onCancel)
+        if (batches.isNotEmpty() && step !is SendStep.Running && step != SendStep.ReadyToSend) {
+            ResumeList(batches, step, viewModel, filePicker)
+            if (step is SendStep.Ready && step.lastResult == null ||
+                step is SendStep.NeedsOriginals
+            ) {
+                SecondaryButton(stringResource(Res.string.new_send), chooseFiles)
+                return@ScreenColumn
+            }
+        }
+        SendContent(step, chooseFiles, onTryAgain = sendKnownFiles, onCancel = viewModel::onCancel)
     }
 }
 
@@ -70,6 +87,7 @@ private fun SendContent(step: SendStep, onChooseFiles: () -> Unit, onTryAgain: (
         is SendStep.Ready -> SendResult(step.lastResult)
         is SendStep.PermissionNeeded -> ErrorMessage(stringResource(Res.string.permission_needed))
         SendStep.TooManyFiles -> ErrorMessage(stringResource(Res.string.too_many_files, MAX_FILES_PER_TRANSFER))
+        is SendStep.NeedsOriginals, SendStep.ResumeUnavailable -> ErrorMessage(stringResource(Res.string.resume_unavailable))
         SendStep.Cancelled -> ErrorMessage(stringResource(Res.string.send_cancelled))
     }
     val canTryAgain = when (step) {
@@ -90,6 +108,14 @@ private fun RunningTransfer(step: SendStep.Running) {
     when (step) {
         SendStep.OpeningFiles -> LoadingMessage(stringResource(Res.string.opening_files))
         is SendStep.WaitingForAnswer -> LoadingMessage(waitingText(step.fileNames))
+        is SendStep.Reconnecting -> {
+            LoadingMessage(stringResource(Res.string.retry_number, step.attempt, step.limit))
+            if (step.repairing) Text(stringResource(Res.string.repair_file), textAlign = TextAlign.Center)
+            step.progress?.let {
+                Text(it.fileName, textAlign = TextAlign.Center)
+                TransferProgressBar(it, null)
+            }
+        }
         is SendStep.Sending -> {
             Text(stringResource(Res.string.sending, step.progress.fileName), textAlign = TextAlign.Center)
             TransferProgressBar(step.progress, step.speed)

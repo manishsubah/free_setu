@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="field" x1="40" y1="8" x2="472" y2="504" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#146F66"/>
+      <stop offset="0.5" stop-color="#0A4A43"/>
+      <stop offset="1" stop-color="#052824"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#field)"/>
+</svg>

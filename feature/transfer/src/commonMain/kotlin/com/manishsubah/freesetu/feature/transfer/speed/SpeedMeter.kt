@@ -29,6 +29,12 @@ internal class SpeedMeter(private val clock: TimeSource.WithComparableMarks) {
 
     /** Null while it is too early to tell. Changes once per second, because faster numbers cannot be read. */
     fun measure(progress: TransferProgress): TransferSpeed? {
+        // A reconnect can roll progress back to the bytes that actually reached disk.
+        if (progress.doneBytes < (samples.lastOrNull()?.doneBytes ?: 0L)) {
+            samples.clear()
+            latest = null
+            latestAt = null
+        }
         val now = clock.markNow()
         samples += Sample(now, progress.doneBytes)
         // Keeps one sample from before the window, so there is always something to compare with.

@@ -42,7 +42,7 @@ class TlsMatchingHost(
     private val ioDispatcher: CoroutineDispatcher,
     private val pairedDevices: PairedDevices,
     private val announcer: ServiceAnnouncer,
-    private val ownDevice: () -> OwnDevice,
+    private val ownDevice: suspend () -> OwnDevice,
     private val port: Int = PeerAddress.DEFAULT_PAIRING_PORT,
     private val limits: PairingLimits = PairingLimits(),
     private val findAddresses: () -> List<String> = ::localAddresses,
@@ -55,13 +55,14 @@ class TlsMatchingHost(
         receivingPort: Int,
         isSameCode: suspend (MatchingQuestion) -> Boolean,
     ): Flow<MatchingEvent> = channelFlow {
+        val own = ownDevice()
         val isFree = AtomicBoolean(true)
         val ready = CompletableDeferred<List<PeerAddress>>()
-        val announcing = launch { announce(ready.await()) }
+        val announcing = launch { announce(ready.await(), own) }
         val result = PairingServer(ioDispatcher, limits, findAddresses, identity).pairOnce(
             port = port,
             onReady = {
-                send(MatchingEvent.Ready(ownDevice().name, it))
+                send(MatchingEvent.Ready(own.name, it))
                 ready.complete(it)
             },
             expire = { isFree.compareAndSet(true, false) },
@@ -70,7 +71,7 @@ class TlsMatchingHost(
             if (message is MatchOffer && isFree.compareAndSet(true, false)) {
                 // Other devices would only fail here.
                 announcing.cancel()
-                match(connection, message, receivingPort, isSameCode)
+                match(connection, message, own, receivingPort, isSameCode)
             } else {
                 null
             }
@@ -79,18 +80,18 @@ class TlsMatchingHost(
         send(MatchingEvent.Ended(result))
     }.flowOn(ioDispatcher)
 
-    private suspend fun announce(addresses: List<PeerAddress>) {
-        val service = pairingAnnouncement(ownDevice().name, addresses.first().port, randomHex(RANDOM_BYTES_IN_NAME))
+    private suspend fun announce(addresses: List<PeerAddress>, own: OwnDevice) {
+        val service = pairingAnnouncement(own.name, addresses.first().port, randomHex(RANDOM_BYTES_IN_NAME))
         announcer.announce(service, addresses.map { it.host })
     }
 
     private suspend fun match(
         connection: SecureConnection,
         offer: MatchOffer,
+        own: OwnDevice,
         receivingPort: Int,
         isSameCode: suspend (MatchingQuestion) -> Boolean,
     ): PairingEvent.Ended = try {
-        val own = ownDevice()
         val question = connection.within(limits.request, ioDispatcher) { exchangeNumbers(connection, offer, own) }
         when {
             question == null -> PairingEvent.Failed

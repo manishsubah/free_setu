@@ -1,11 +1,15 @@
 package com.manishsubah.freesetu.core.network.transfer
 
 import com.manishsubah.freesetu.core.domain.FileSink
+import com.manishsubah.freesetu.core.domain.IncomingFile
 import com.manishsubah.freesetu.core.domain.IncomingOffer
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
+import com.manishsubah.freesetu.core.domain.PartialFiles
+import com.manishsubah.freesetu.core.domain.ReceiveDestination
 import com.manishsubah.freesetu.core.domain.ReceiveFailure
 import com.manishsubah.freesetu.core.domain.ReceivedFile
+import com.manishsubah.freesetu.core.domain.UnfinishedTransfers
 import com.manishsubah.freesetu.core.network.tls.IDLE_TIMEOUT
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
 import com.manishsubah.freesetu.core.protocol.Answer
@@ -42,12 +46,13 @@ private val TIME_TO_STOP = 1.seconds
  * A device that leaves [trustedKeys] loses its connection at once.
  */
 internal class FileReceiver(
-    private val sink: FileSink,
+    private val sink: ReceiveDestination,
     private val trustedKeys: StateFlow<Set<KeyFingerprint>>,
     private val shouldAccept: suspend (IncomingOffer) -> Boolean,
     private val onEvent: suspend (ListenerEvent) -> Unit,
     private val decisionTimeout: Duration = DECISION_TIMEOUT,
     private val idleTimeout: Duration = IDLE_TIMEOUT,
+    private val transfers: UnfinishedTransfers? = null,
 ) {
     private val oneAtATime = Mutex()
 
@@ -77,7 +82,8 @@ internal class FileReceiver(
         val offer = channel.receiveMessageOrNull() as? Offer ?: return
         if (!oneAtATime.tryLock()) return channel.send(Answer(Decision.Busy))
         try {
-            decide(offer, channel, connection)
+            if (offer.resume) resume(offer, channel, connection)
+            else decide(offer, channel, connection)
         } finally {
             oneAtATime.unlock()
         }
@@ -126,25 +132,77 @@ internal class FileReceiver(
         trustedKeys.first { peer !in it }
     }
 
+    private suspend fun resume(offer: Offer, channel: TransferChannel, connection: SecureConnection) {
+        val id = requireNotNull(offer.transferId)
+        val saved = transfers?.lookup(connection.peer, id, incoming = true)
+        if (saved == null || saved.files.map { it.offer } != offer.files ||
+            connection.peer !in trustedKeys.value
+        ) return channel.send(Answer(Decision.Declined))
+
+        val destination: FileSink
+        val plan = try {
+            destination = sink.forTransfer(saved)
+            if (destination !is PartialFiles) return channel.send(Answer(Decision.Declined))
+            val plan = ResumePlan(saved, destination)
+            if (!destination.hasSpaceFor(plan.remaining)) return channel.send(Answer(Decision.NotEnoughSpace))
+            plan
+        } catch (_: IOException) {
+            return channel.send(Answer(Decision.CannotSave))
+        }
+        connection.setIdleTimeout(idleTimeout)
+        val checkpoint = Checkpoint(transfers, id)
+        runTransfer(offer, channel, connection, destination, checkpoint, plan, null) { channel.receiveMessage() }
+    }
+
     private suspend fun receive(
         offer: Offer,
         channel: TransferChannel,
         connection: SecureConnection,
         firstMessage: Deferred<Message?>,
     ) {
+        val destination: FileSink
         val firstFile = try {
-            if (!sink.hasSpaceFor(offer.totalSize)) {
+            destination = sink.forTransfer(null)
+            if (!destination.hasSpaceFor(offer.totalSize)) {
                 return refuse(offer, channel, ReceiveFailure.NotEnoughSpace, Decision.NotEnoughSpace)
             }
             // Created before the answer, so a folder that cannot be written is found while we can still refuse.
-            sink.create(offer.files.first().name)
+            destination.create(offer.files.first().name)
         } catch (_: IOException) {
             return refuse(offer, channel, ReceiveFailure.CannotSave, Decision.CannotSave)
         }
-        val transfer = IncomingTransfer(offer, channel, sink, onEvent)
+        firstFile.use { file ->
+            val checkpoint = transfers.begin(offer.transferId, connection.peer, offer.files, customFolder = destination.customFolder)
+            runTransfer(offer, channel, connection, destination, checkpoint, null, file) { awaitStart(firstMessage, connection) }
+        }
+    }
+
+    private suspend fun runTransfer(
+        offer: Offer,
+        channel: TransferChannel,
+        connection: SecureConnection,
+        destination: FileSink,
+        checkpoint: Checkpoint?,
+        plan: ResumePlan?,
+        firstFile: IncomingFile?,
+        awaitStart: suspend () -> Message,
+    ) {
+        val transfer = IncomingTransfer(offer, channel, destination, onEvent, checkpoint, plan, plan?.let { connection.peer }) {
+            connection.peer in trustedKeys.value
+        }
         cancellable(transfer, connection) {
-            val files = firstFile.use { file -> transfer.receive(file) { awaitStart(firstMessage, connection) } }
-            onEvent(ListenerEvent.Finished(files))
+            val files = transfer.receive(firstFile, awaitStart)
+            // A bad resumed prefix was deleted by SavingFile. Keep the other entries so a new
+            // negotiation returns zero for this file and skips the ones already published.
+            val needsRecovery = transfer.lostConnection || files.withIndex().any { (index, file) ->
+                file.failure == ReceiveFailure.Interrupted ||
+                    (file.failure == ReceiveFailure.Damaged && (plan?.offsets?.get(index) ?: 0) > 0)
+            }
+            val keep = needsRecovery && !transfer.isCancelled && connection.peer in trustedKeys.value &&
+                files.none { it.failure == ReceiveFailure.CancelledBySender }
+            if (!keep) checkpoint?.discard()
+            val waiting = checkpoint != null && keep && files.any { it.failure != null }
+            onEvent(ListenerEvent.Finished(files, awaitingResume = waiting))
             if (transfer.isCancelled) channel.skipUntilClosed()
         }
     }

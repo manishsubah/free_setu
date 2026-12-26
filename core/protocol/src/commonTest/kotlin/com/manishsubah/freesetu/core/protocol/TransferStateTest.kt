@@ -14,6 +14,46 @@ import kotlin.test.assertFailsWith
 class TransferStateTest {
 
     private val offer = Offer(listOf(FileOffer(SafeFileName.from("a"), 5), FileOffer(SafeFileName.from("b"), 0)))
+    private val resume = offer.copy(transferId = "026e9a31-40cc-48b7-97c1-88f7727e9022", resume = true)
+
+    @Test
+    fun onlyNegotiatedBytesCanBeSkipped() {
+        val start = WaitingForAnswer(resume).after(Answer(Decision.Accepted, listOf(3L, null)), Side.Receiver)
+        val partial = start.after(FileStart(0), Side.Sender)
+        assertFailsWith<ProtocolException> { partial.afterFileData(3) }
+        assertFailsWith<ProtocolException> { partial.after(fileEnd, Side.Sender) }
+        val finished = partial.afterFileData(2).after(fileEnd, Side.Sender).after(fileResult, Side.Receiver)
+        assertEquals(Ended, finished.after(Complete, Side.Sender))
+    }
+
+    @Test
+    fun fullPartialStillNeedsItsHashAndPublishedFilesAreSkipped() {
+        val start = WaitingForAnswer(resume).after(Answer(Decision.Accepted, listOf(5L, null)), Side.Receiver)
+        assertFailsWith<ProtocolException> { start.after(Complete, Side.Sender) }
+        val partial = start.after(FileStart(0), Side.Sender)
+        assertFailsWith<ProtocolException> { partial.afterFileData(1) }
+        partial.after(fileEnd, Side.Sender)
+        val done = WaitingForAnswer(resume).after(Answer(Decision.Accepted, listOf(null, null)), Side.Receiver)
+        assertEquals(Ended, done.after(Complete, Side.Sender))
+    }
+
+    @Test
+    fun malformedAndUnsolicitedResumeInformationIsRefused() {
+        assertFailsWith<IllegalArgumentException> { offer.copy(resume = true) }
+        assertFailsWith<IllegalArgumentException> { resume.copy(transferId = "../file") }
+        assertFailsWith<IllegalArgumentException> { Answer(Decision.Accepted, listOf(-1L)) }
+        assertFailsWith<IllegalArgumentException> { Answer(Decision.Declined, listOf(0L)) }
+        assertFailsWith<ProtocolException> { WaitingForAnswer(resume).after(accepted, Side.Receiver) }
+        assertFailsWith<ProtocolException> {
+            WaitingForAnswer(offer).after(Answer(Decision.Accepted, listOf(null, null)), Side.Receiver)
+        }
+        for (offsets in listOf(listOf(1L), listOf(6L, 0L), listOf(0L, 1L), listOf(0L, 0L, 0L))) {
+            assertFailsWith<ProtocolException> {
+                WaitingForAnswer(resume).after(Answer(Decision.Accepted, offsets), Side.Receiver)
+            }
+        }
+    }
+
     private val accepted = Answer(Decision.Accepted)
     private val fileEnd = FileEnd("a".repeat(64))
     private val fileResult = FileResult(isSaved = true)

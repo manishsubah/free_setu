@@ -23,4 +23,6 @@
     <string name="transfer_saved_none">Nothing was saved from %1$s</string>
     <string name="transfer_details">Tap to open the app and see why</string>
     <string name="share_no_files">Free Setu can only send files</string>
+    <string name="transfer_reconnecting">Reconnecting…</string>
+    <string name="transfer_waiting_resume">Waiting for the sender to reconnect…</string>
 </resources>

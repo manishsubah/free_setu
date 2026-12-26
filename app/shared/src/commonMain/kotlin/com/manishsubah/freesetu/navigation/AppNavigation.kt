@@ -24,6 +24,7 @@ import com.manishsubah.freesetu.feature.pairing.match.ShowAddressScreen
 import com.manishsubah.freesetu.feature.pairing.scan.ScanCodeScreen
 import com.manishsubah.freesetu.feature.pairing.show.ShowCodeScreen
 import com.manishsubah.freesetu.feature.settings.SettingsScreen
+import com.manishsubah.freesetu.feature.transfer.history.HistoryScreen
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveQuestions
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveSection
 import com.manishsubah.freesetu.feature.transfer.receive.ReceiveUiState
@@ -47,7 +48,9 @@ fun AppNavigation(sendViewModel: SendViewModel = koinViewModel(), receiveViewMod
     val navController = rememberNavController()
     TabNavigation(navController) {
         composable<DevicesRoute> {
+            val pending by sendViewModel.pending.collectAsStateWithLifecycle()
             DevicesScreen(
+                resumable = pending.map { it.peer }.toSet(),
                 onSendTo = { device, addresses ->
                     sendViewModel.onOpen(SendTarget(device.name, addresses, device.key))
                     navController.open(SendRoute)
@@ -115,9 +118,13 @@ private fun NavGraphBuilder.pairingScreens(navController: NavHostController, rec
 @Composable
 private fun TabNavigation(navController: NavHostController, screens: NavGraphBuilder.() -> Unit) {
     val current by navController.currentBackStackEntryAsState()
-    val isInSettings = current?.destination?.hasRoute<SettingsRoute>() == true
+    val selected = when {
+        current?.destination?.hasRoute<HistoryRoute>() == true -> Tab.History
+        current?.destination?.hasRoute<SettingsRoute>() == true -> Tab.Settings
+        else -> Tab.Devices
+    }
     AppScaffold(
-        selected = if (isInSettings) Tab.Settings else Tab.Devices,
+        selected = selected,
         onSelect = navController::openTab,
     ) { modifier ->
         NavHost(
@@ -128,6 +135,7 @@ private fun TabNavigation(navController: NavHostController, screens: NavGraphBui
             exitTransition = { fadeOut(tween(FADE_MILLIS)) },
         ) {
             screens()
+            composable<HistoryRoute> { HistoryScreen() }
             composable<SettingsRoute> { SettingsScreen() }
         }
     }

@@ -12,6 +12,7 @@ import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.feature.transfer.resources.Res
 import com.manishsubah.freesetu.feature.transfer.resources.choose_device_for_shared
 import com.manishsubah.freesetu.feature.transfer.resources.do_not_send
+import com.manishsubah.freesetu.feature.transfer.resources.resume_device
 import com.manishsubah.freesetu.feature.transfer.resources.sending_to
 import com.manishsubah.freesetu.feature.transfer.resources.shared_must_wait
 import com.manishsubah.freesetu.feature.transfer.resources.show_last_sent
@@ -47,6 +48,11 @@ fun SendSection(viewModel: SendViewModel, onOpen: () -> Unit) {
     val step = state.step
     if (step is SendStep.Ready && step.lastResult != null) {
         SecondaryButton(stringResource(Res.string.show_last_sent, target.name), onOpen)
+    }
+    if (step is SendStep.Reconnecting) {
+        Text(stringResource(Res.string.resume_device, target.name), textAlign = TextAlign.Center)
+        SecondaryButton(stringResource(Res.string.show_sending), onOpen)
+        return
     }
     if (step !is SendStep.Sending) return
 

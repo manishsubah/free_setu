@@ -106,6 +106,17 @@ class RunningTransfersTest {
         assertEquals(emptyList(), results)
     }
 
+    @Test
+    fun reconnectingKeepsTheServiceRunningWithoutReportingFailure() = collected(transfers.results) { results ->
+        send(SendStep.Reconnecting(2, 5, false, progress))
+        receive(ReceiveStatus.Waiting("a.txt"))
+        assertEquals(listOf(
+            RunningTransfer(TransferDirection.Sending, "Office Mac", progress, reconnecting = true),
+            RunningTransfer(TransferDirection.Receiving, "Phone", null, reconnecting = true),
+        ), transfers.current)
+        assertEquals(emptyList(), results)
+    }
+
     private fun send(step: SendStep) {
         sending.value = SendUiState(SendTarget("Office Mac", emptyList(), KeyFingerprint("a".repeat(64))), step)
     }

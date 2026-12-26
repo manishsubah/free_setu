@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Free Setu Android themed icon</title>
+  <desc id="desc">Single-color Free Setu mark for Android 13 themed icons. Screens are cut out so the phone and laptop still read after the system tints the silhouette.</desc>
+  <defs>
+    <mask id="cut-screens">
+      <rect width="512" height="512" fill="black"/>
+      <g transform="translate(256 256) scale(0.86) translate(-256 -256)" fill="white">
+        <rect x="84" y="196" width="136" height="236" rx="36"/>
+        <rect x="286" y="236" width="148" height="116" rx="18"/>
+        <path d="M268 356h184c8 0 14 6 14 14v2c0 10-8 18-18 18H268c-10 0-18-8-18-18v-2c0-8 6-14 14-14z"/>
+        <path d="M152 200 C176 144 336 144 360 244" fill="none" stroke="white" stroke-width="32" stroke-linecap="round"/>
+        <g transform="translate(256 164)">
+          <path d="M-32-42h38l26 26v62c0 9-7 16-16 16H-32c-9 0-16-7-16-16V-26c0-9 7-16 16-16z"/>
+        </g>
+        <rect x="110" y="228" width="84" height="160" rx="14" fill="black"/>
+        <rect x="306" y="256" width="108" height="76" rx="10" fill="black"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="512" height="512" fill="#FFFFFF" mask="url(#cut-screens)"/>
+</svg>

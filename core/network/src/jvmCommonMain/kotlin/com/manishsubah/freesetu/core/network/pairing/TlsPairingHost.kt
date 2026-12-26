@@ -22,7 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class TlsPairingHost(
     private val ioDispatcher: CoroutineDispatcher,
     private val pairedDevices: PairedDevices,
-    private val ownDevice: () -> OwnDevice,
+    private val ownDevice: suspend () -> OwnDevice,
     // The QR code contains the port, so any free one is fine.
     private val port: Int = 0,
     private val limits: PairingLimits = PairingLimits(),

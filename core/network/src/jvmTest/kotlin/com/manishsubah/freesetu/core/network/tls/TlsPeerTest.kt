@@ -7,6 +7,7 @@ import com.manishsubah.freesetu.core.domain.IncomingFile
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.OpenFile
+import com.manishsubah.freesetu.core.domain.PartialFileId
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import com.manishsubah.freesetu.core.domain.SendEvent
@@ -169,6 +170,8 @@ class TlsPeerTest {
         override fun hasSpaceFor(size: Long) = true
 
         override fun create(name: SafeFileName) = object : IncomingFile {
+            override val id = PartialFileId(name.value)
+            override fun keep() = Unit
             override fun write(buffer: ByteArray, count: Int) = Unit
             override fun finish() = name
             override fun close() = Unit

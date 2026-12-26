@@ -1,11 +1,12 @@
 package com.manishsubah.freesetu.core.network.tls
 
-import com.manishsubah.freesetu.core.domain.FileSink
 import com.manishsubah.freesetu.core.domain.IncomingOffer
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.ListenerEvent
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.PeerListener
+import com.manishsubah.freesetu.core.domain.ReceiveDestination
+import com.manishsubah.freesetu.core.domain.UnfinishedTransfers
 import com.manishsubah.freesetu.core.network.discovery.SALT_BYTES
 import com.manishsubah.freesetu.core.network.discovery.ServiceAnnouncer
 import com.manishsubah.freesetu.core.network.discovery.receiverAnnouncement
@@ -27,11 +28,12 @@ import kotlinx.coroutines.launch
 /** Starts when [access] says that this app may use the local network. */
 class TlsPeerListener(
     private val ioDispatcher: CoroutineDispatcher,
-    private val sink: FileSink,
+    private val sink: ReceiveDestination,
     private val announcer: ServiceAnnouncer,
     private val port: Int = PeerAddress.DEFAULT_PORT,
     private val access: Flow<Boolean> = flowOf(true),
     private val watchAddresses: () -> Flow<List<String>> = ::watchLocalAddresses,
+    private val transfers: UnfinishedTransfers? = null,
     loadIdentity: () -> DeviceIdentity,
 ) : PeerListener {
 
@@ -48,7 +50,7 @@ class TlsPeerListener(
         shouldAccept: suspend (IncomingOffer) -> Boolean,
     ): Flow<ListenerEvent> = channelFlow {
         access.onEach { isAllowed -> if (!isAllowed) send(ListenerEvent.NotAllowed) }.first { it }
-        val receiver = FileReceiver(sink, trustedKeys, shouldAccept, onEvent = { send(it) }).also { this@TlsPeerListener.receiver = it }
+        val receiver = FileReceiver(sink, trustedKeys, shouldAccept, onEvent = { send(it) }, transfers = transfers).also { this@TlsPeerListener.receiver = it }
         openServer(isTrusted = { it in trustedKeys.value }).use { server ->
             openPort = server.port
             try {

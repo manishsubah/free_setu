@@ -1,9 +1,16 @@
 package com.manishsubah.freesetu.feature.transfer.send
 
+import com.manishsubah.freesetu.core.domain.UnfinishedTransfers
+import com.manishsubah.freesetu.core.domain.UnfinishedTransfer
+import com.manishsubah.freesetu.core.domain.TransferEntry
+import com.manishsubah.freesetu.core.domain.SafeFileName
+import com.manishsubah.freesetu.core.domain.ResumableFileSender
+import com.manishsubah.freesetu.core.domain.PartialFileId
+import com.manishsubah.freesetu.core.domain.OpenFile
+import com.manishsubah.freesetu.core.domain.FileOffer
 import androidx.lifecycle.ViewModelStore
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.DeviceKind
-import com.manishsubah.freesetu.core.domain.FileSender
 import com.manishsubah.freesetu.core.domain.FileSource
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.MAX_FILES_PER_TRANSFER
@@ -364,6 +371,105 @@ class SendViewModelTest {
         assertEquals(SendStep.Ready(SendOutcome.Done(listOf(b, d, a, c))), step())
     }
 
+    @Test
+    fun reconnectKeepsProgressUntilBytesArriveOrTheUserCancels() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        val progress = TransferProgress("a", 1, 1, 25, 100)
+        sender.report(SendEvent.Sending(progress))
+        sender.report(SendEvent.Reconnecting(1, 5, false))
+        assertEquals(SendStep.Reconnecting(1, 5, false, progress), step())
+        sender.report(SendEvent.Reconnecting(2, 5, true))
+        assertEquals(SendStep.Reconnecting(2, 5, true, progress), step())
+        sender.report(SendEvent.Sending(progress.copy(doneBytes = 0)))
+        assertEquals(SendStep.Sending(progress.copy(doneBytes = 0)), step())
+        sender.report(SendEvent.Reconnecting(3, 5, false))
+        viewModel.onCancel()
+        assertEquals(SendStep.Cancelled, step())
+        assertEquals(1, sender.stopped)
+    }
+
+    @Test
+    fun restartShowsOnlyOutgoingBatchesAndResumesTheSelectedId() {
+        val source = Original("local")
+        val store = SavedBatches(office.key)
+        val model = withCatalog(store, source)
+        assertEquals(listOf("pending"), model.pending.value.map { it.id })
+        assertEquals(listOf("photo.jpg"), model.pending.value.single().names)
+        assertEquals(0, sender.sent.size)
+        model.onOpen(home)
+        model.onResume("pending")
+        assertEquals(SendStep.ResumeUnavailable, model.state.value.step)
+        assertEquals(0, sender.sent.size)
+        model.onOpen(office)
+        model.onResume("pending")
+        assertEquals("pending", sender.resumed)
+        assertEquals(listOf(Sent(office.addresses, office.key, listOf(source))), sender.sent)
+        store.removed = true
+        sender.report(SendEvent.Finished(SendOutcome.Done(listOf(SentFile("photo.jpg")))))
+        assertEquals(emptyList(), model.pending.value)
+    }
+
+    @Test
+    fun expiredAccessRequiresAnExactReselection() {
+        val model = withCatalog(SavedBatches(office.key), null)
+        model.onOpen(office)
+        model.onResume("pending")
+        assertEquals(SendStep.NeedsOriginals("pending"), model.state.value.step)
+        model.onResume("pending", listOf(Original("different")))
+        assertEquals(SendStep.NeedsOriginals("pending", true), model.state.value.step)
+        assertEquals(0, sender.sent.size)
+        model.onResume("pending", listOf(Original("local")))
+        assertEquals("pending", sender.resumed)
+    }
+
+    @Test
+    fun forgettingNeverRemovesAnIncomingRecordOrAnotherPeersSend() {
+        val store = SavedBatches(office.key)
+        val model = withCatalog(store, null)
+        model.onOpen(home)
+        model.onForget("pending")
+        model.onOpen(office)
+        model.onForget("incoming")
+        assertEquals(false, store.removed)
+        model.onForget("pending")
+        assertEquals(true, store.removed)
+        assertEquals(emptyList(), model.pending.value)
+    }
+
+    private fun withCatalog(store: SavedBatches, source: FileSource?): SendViewModel {
+        val catalog = ResumeCatalog(store, SourceResolver { source }, UnconfinedTestDispatcher(scheduler))
+        val model = SendViewModel(SendController(sender, pairedDevices, CoroutineScope(Dispatchers.Main), catalog = catalog))
+        pairedDevices.send(office, home)
+        return model
+    }
+
+    private class Original(private val ref: String) : FileSource {
+        override fun reference() = ref
+        override fun open() = object : OpenFile {
+            override val name = "photo.jpg"
+            override val size = 3L
+            override fun read(buffer: ByteArray) = -1
+            override fun close() = Unit
+        }
+    }
+
+    private class SavedBatches(private val key: KeyFingerprint) : UnfinishedTransfers {
+        var removed = false
+        private val file = TransferEntry(FileOffer(SafeFileName.from("photo.jpg"), 3), source = "local")
+        override suspend fun pending(peer: KeyFingerprint) = buildList {
+            if (peer == key && !removed) add(UnfinishedTransfer("pending", key, false, 1, listOf(file)))
+            add(UnfinishedTransfer("incoming", peer, true, 2, listOf(file)))
+        }
+        override suspend fun remove(id: String) {
+            assertEquals("pending", id)
+            removed = true
+        }
+        override suspend fun start(transfer: UnfinishedTransfer) = error("Unexpected start")
+        override suspend fun opened(id: String, position: Int, partial: PartialFileId) = error("Unexpected file")
+        override suspend fun completed(id: String, position: Int, savedName: String?) = error("Unexpected completion")
+    }
+
     private fun step() = viewModel.state.value.step
 
     private data class Sent(val addresses: List<PeerAddress>, val key: KeyFingerprint, val files: List<FileSource>)
@@ -386,7 +492,14 @@ class SendViewModelTest {
         }
     }
 
-    private class FakeSender : FileSender {
+    private class FakeSender : ResumableFileSender {
+        var resumed: String? = null
+        override fun resume(
+            addresses: List<PeerAddress>, trustedPeer: KeyFingerprint, transferId: String, files: List<FileSource>,
+        ): Flow<SendEvent> {
+            resumed = transferId
+            return send(addresses, trustedPeer, files)
+        }
         val sent = mutableListOf<Sent>()
         var stopped = 0
         private val events = Channel<SendEvent>(Channel.UNLIMITED)

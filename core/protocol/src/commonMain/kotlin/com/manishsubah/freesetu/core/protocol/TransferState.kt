@@ -16,8 +16,19 @@ const val MAX_UNCONFIRMED_FILES = 8
 sealed interface TransferState {
     data object BeforeOffer : TransferState
     data class WaitingForAnswer(val offer: Offer) : TransferState
-    data class BetweenFiles(val offer: Offer, val nextFile: Int, val unconfirmed: Int = 0) : TransferState
-    data class InFile(val offer: Offer, val file: Int, val doneBytes: Long, val unconfirmed: Int = 0) : TransferState
+    data class BetweenFiles(
+        val offer: Offer,
+        val nextFile: Int,
+        val unconfirmed: Int = 0,
+        val offsets: List<Long?>? = null,
+    ) : TransferState
+    data class InFile(
+        val offer: Offer,
+        val file: Int,
+        val doneBytes: Long,
+        val unconfirmed: Int = 0,
+        val offsets: List<Long?>? = null,
+    ) : TransferState
     data object Ended : TransferState
 }
 
@@ -30,29 +41,49 @@ fun TransferState.after(message: Message, from: Side): TransferState {
         TransferState.BeforeOffer -> if (message is Offer) TransferState.WaitingForAnswer(message) else outOfOrder()
         is TransferState.WaitingForAnswer -> when {
             message !is Answer -> outOfOrder()
-            message.decision == Decision.Accepted -> TransferState.BetweenFiles(offer, nextFile = 0)
+            message.decision == Decision.Accepted -> offer.accept(message.offsets)
             else -> TransferState.Ended
         }
         is TransferState.BetweenFiles -> when {
             nextFile == offer.files.size ->
                 if (message == Complete && unconfirmed == 0) TransferState.Ended else outOfOrder()
             message == FileStart(nextFile) && unconfirmed < MAX_UNCONFIRMED_FILES ->
-                TransferState.InFile(offer, nextFile, doneBytes = 0, unconfirmed)
+                TransferState.InFile(offer, nextFile, offsets?.get(nextFile) ?: 0, unconfirmed, offsets)
             else -> outOfOrder()
         }
         is TransferState.InFile -> when {
-            message == FileUnreadable -> TransferState.BetweenFiles(offer, file + 1, unconfirmed)
+            message == FileUnreadable -> next(unconfirmed)
             message is FileEnd && doneBytes == offer.files[file].size ->
-                TransferState.BetweenFiles(offer, file + 1, unconfirmed + 1)
+                next(unconfirmed + 1)
             else -> outOfOrder()
         }
         TransferState.Ended -> outOfOrder()
     }
 }
 
+private fun Offer.accept(offsets: List<Long?>?): TransferState {
+    if (resume != (offsets != null)) outOfOrder()
+    if (offsets != null) {
+        if (offsets.size != files.size) outOfOrder()
+        offsets.forEachIndexed { index, bytes ->
+            if (bytes != null && bytes !in 0..files[index].size) outOfOrder()
+        }
+    }
+    return TransferState.BetweenFiles(this, offsets.nextPending(0), offsets = offsets)
+}
+
+private fun List<Long?>?.nextPending(start: Int): Int {
+    var index = start
+    if (this != null) while (index < size && this[index] == null) index++
+    return index
+}
+
+private fun TransferState.InFile.next(waiting: Int) =
+    TransferState.BetweenFiles(offer, offsets.nextPending(file + 1), waiting, offsets)
+
 /** The same for [length] bytes of file data. A file can never become larger than the size the user accepted. */
 fun TransferState.afterFileData(length: Int): TransferState {
-    if (this !is TransferState.InFile || length > offer.files[file].size - doneBytes) outOfOrder()
+    if (this !is TransferState.InFile || length <= 0 || length > offer.files[file].size - doneBytes) outOfOrder()
     return copy(doneBytes = doneBytes + length)
 }
 

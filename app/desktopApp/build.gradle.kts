@@ -10,9 +10,14 @@ dependencies {
     implementation(project(":app:shared"))
 
     implementation(libs.compose.ui)
+    implementation(libs.compose.components.resources)
     implementation(libs.kotlinx.coroutinesSwing)
 
     implementation(libs.compose.uiToolingPreview)
+}
+
+compose.resources {
+    packageOfResClass = "com.manishsubah.freesetu.desktop.resources"
 }
 
 compose.desktop {
@@ -24,7 +29,15 @@ compose.desktop {
             packageName = "FreeSetu"
             packageVersion = "1.0.0"
 
+            windows {
+                iconFile.set(project.file("icons/FreeSetu.ico"))
+            }
+            linux {
+                iconFile.set(project.file("icons/FreeSetu.png"))
+            }
+
             macOS {
+                iconFile.set(project.file("icons/FreeSetu.icns"))
                 bundleID = "com.manishsubah.freesetu"
                 // macOS shows this text when it asks whether the app may use the local network.
                 infoPlist {

@@ -15,6 +15,16 @@ fun interface FileSender {
     fun send(addresses: List<PeerAddress>, trustedPeer: KeyFingerprint, files: List<FileSource>): Flow<SendEvent>
 }
 
+/** Resume is explicit. Selecting the same file again is still a new transfer. */
+interface ResumableFileSender : FileSender {
+    fun resume(
+        addresses: List<PeerAddress>,
+        trustedPeer: KeyFingerprint,
+        transferId: String,
+        files: List<FileSource>,
+    ): Flow<SendEvent>
+}
+
 /** [doneBytes] and [totalBytes] count all files together. [fileNumber] starts at 1. */
 data class TransferProgress(
     val fileName: String,
@@ -29,6 +39,7 @@ data class TransferProgress(
 sealed interface SendEvent {
     /** The user of the other device has not answered yet. */
     data class WaitingForAnswer(val fileNames: List<String>) : SendEvent
+    data class Reconnecting(val attempt: Int, val limit: Int, val repairing: Boolean) : SendEvent
     data class Sending(val progress: TransferProgress) : SendEvent
     data class Finished(val outcome: SendOutcome) : SendEvent
 }

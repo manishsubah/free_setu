@@ -22,11 +22,20 @@ private const val SHA_256_HEX_LENGTH = 64
  */
 sealed interface Message
 
-data class Offer(val files: List<FileOffer>) : Message {
+private val TRANSFER_ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+data class Offer(
+    val files: List<FileOffer>,
+    /** Fresh transfers without an ID cannot be resumed. */
+    val transferId: String? = null,
+    val resume: Boolean = false,
+) : Message {
     /** Cannot overflow, because that was checked when the offer was created. */
     val totalSize: Long get() = files.sumOf { it.size }
 
     init {
+        require(transferId == null || TRANSFER_ID.matches(transferId))
+        require(!resume || transferId != null)
         require(files.size in 1..MAX_FILES) { "An offer must have 1 to $MAX_FILES files" }
         var spaceLeft = Long.MAX_VALUE
         files.forEach {
@@ -41,7 +50,18 @@ data class Offer(val files: List<FileOffer>) : Message {
 }
 
 @Serializable
-data class Answer(val decision: Decision) : Message
+data class Answer(
+    val decision: Decision,
+    /** Only for accepted resumes. A null entry means published, zero means start at the beginning. */
+    val offsets: List<Long?>? = null,
+) : Message {
+    init {
+        if (offsets != null) {
+            require(decision == Decision.Accepted && offsets.size in 1..Offer.MAX_FILES)
+            require(offsets.all { it == null || it >= 0 })
+        }
+    }
+}
 
 @Serializable
 enum class Decision {

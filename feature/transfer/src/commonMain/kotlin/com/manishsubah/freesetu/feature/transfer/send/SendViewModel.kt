@@ -9,6 +9,14 @@ class SendViewModel(private val controller: SendController) : ViewModel() {
 
     val state: StateFlow<SendUiState> = controller.state
 
+    val pending = controller.pending
+
+    fun refresh() = controller.refresh()
+
+    fun onResume(id: String, picked: List<FileSource>? = null) = controller.resume(id, picked)
+
+    fun onForget(id: String) = controller.forget(id)
+
     fun onOpen(target: SendTarget) = controller.open(target)
 
     fun onPermissionDenied() = controller.reportPermissionDenied()

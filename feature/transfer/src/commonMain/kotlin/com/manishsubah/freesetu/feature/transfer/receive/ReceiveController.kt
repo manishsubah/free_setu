@@ -104,6 +104,11 @@ class ReceiveController(
             listener.listen(trustedKeys) { offer ->
                 val name = senders.value[offer.sender]
                 name != null && askUser(ReceiveQuestion(name, offer.files))
+            }.onEach { event ->
+                // Resume skips the offer dialog, even after the receiving process restarted.
+                (event as? ListenerEvent.Receiving)?.resumedSender?.let { peer ->
+                    updateListening { it.copy(senderName = senders.value[peer]) }
+                }
             },
         )
     }
@@ -155,6 +160,13 @@ class ReceiveController(
             }
             is ListenerEvent.Finished -> {
                 speedMeter = SpeedMeter(clock)
+                if (event.awaitingResume) {
+                    val waiting = ReceiveStatus.Waiting(event.files.first { it.failure != null }.name)
+                    showTransfer(waiting)
+                    // A new transfer cancels this timer through collectLatest. Never overwrite a new question.
+                    delay(60.seconds)
+                    if ((_state.value as? ReceiveUiState.Listening)?.transfer !== waiting) return
+                }
                 // Files that failed come first, so a long list cannot hide them.
                 showTransfer(ReceiveStatus.Finished(event.files.sortedBy { it.failure == null }))
             }

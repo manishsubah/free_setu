@@ -7,6 +7,17 @@ import kotlin.test.assertNull
 class DeviceNameTest {
 
     @Test
+    fun editsRejectUnsafeOrOverlongTextInsteadOfSavingASurprise() {
+        listOf("", "  ", "a\nb", "a\u0000", "a\u202Eb", "\u200D", "a".repeat(41), "a\uD800").forEach {
+            assertNull(DeviceName.edited(it))
+        }
+        assertEquals("Office Mac", DeviceName.edited("  Office   Mac  ")?.value)
+        assertEquals("मेरा फ़ोन", DeviceName.edited("मेरा फ़ोन")?.value)
+        val emoji = "a".repeat(38) + "😀"
+        assertEquals(emoji, DeviceName.edited(emoji)?.value)
+    }
+
+    @Test
     fun normalNamesStayAsTheyAre() {
         listOf("Pixel 10", "Manish's MacBook", "मेरा फ़ोन", "我的手机", "Phone 👨\u200D👩\u200D👧").forEach {
             assertEquals(it, DeviceName.from(it)?.value)

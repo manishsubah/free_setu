@@ -1,7 +1,6 @@
 package com.manishsubah.freesetu.core.storage
 
 import androidx.room3.Room
-import com.manishsubah.freesetu.core.domain.PairedDevices
 import kotlinx.coroutines.CoroutineDispatcher
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,7 +14,7 @@ private const val DATABASE_NAME = "free-setu.db"
  *
  * The list holds no secrets, but it decides who may connect. Nobody else may be able to add a device to it.
  */
-fun savedPairedDevices(ioDispatcher: CoroutineDispatcher, folder: Path): PairedDevices =
+fun savedPairedDevices(ioDispatcher: CoroutineDispatcher, folder: Path): SavedData =
     roomPairedDevices(ioDispatcher, folder)
 
 internal fun roomPairedDevices(ioDispatcher: CoroutineDispatcher, folder: Path) = RoomPairedDevices(ioDispatcher) {
