@@ -1,5 +1,6 @@
 package com.manishsubah.freesetu.feature.transfer.history
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -96,7 +100,9 @@ fun HistoryScreen(viewModel: HistoryViewModel = koinViewModel()) {
                     }
                 }
                 items(state.entries, key = { it.id }) { entry ->
-                    HistoryItem(entry, remember(entry.completedAtMillis) { viewModel.timestamp(entry.completedAtMillis) })
+                    Column(Modifier.animateItem()) {
+                        HistoryItem(entry, remember(entry.completedAtMillis) { viewModel.timestamp(entry.completedAtMillis) })
+                    }
                 }
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
@@ -155,11 +161,16 @@ private fun HistoryItem(entry: HistoryEntry, timestamp: String) {
             ).clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                if (entry.incoming) "↙" else "↗",
-                color = if (entry.incoming) colors.onPrimaryContainer else colors.onTertiaryContainer,
-                style = type.titleLarge,
-            )
+            val ink = if (entry.incoming) colors.onPrimaryContainer else colors.onTertiaryContainer
+            Canvas(Modifier.size(20.dp)) {
+                rotate(if (entry.incoming) 180f else 0f) {
+                    val tip = Offset(size.width * .83f, size.height * .17f)
+                    val stroke = 2.dp.toPx()
+                    drawLine(ink, Offset(tip.y, tip.x), tip, stroke, StrokeCap.Round)
+                    drawLine(ink, Offset(size.width * .3f, tip.y), tip, stroke, StrokeCap.Round)
+                    drawLine(ink, Offset(tip.x, size.height * .7f), tip, stroke, StrokeCap.Round)
+                }
+            }
         }
         Column(Modifier.weight(1f)) {
             Text(entry.fileName, style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
@@ -18,13 +19,13 @@ import com.manishsubah.freesetu.core.domain.SendOutcome
 import com.manishsubah.freesetu.feature.transfer.FilePicker
 import com.manishsubah.freesetu.feature.transfer.resources.Res
 import com.manishsubah.freesetu.feature.transfer.resources.cancel
+import com.manishsubah.freesetu.feature.transfer.resources.choose_files
 import com.manishsubah.freesetu.feature.transfer.resources.new_send
+import com.manishsubah.freesetu.feature.transfer.resources.opening_files
+import com.manishsubah.freesetu.feature.transfer.resources.permission_needed
 import com.manishsubah.freesetu.feature.transfer.resources.repair_file
 import com.manishsubah.freesetu.feature.transfer.resources.resume_unavailable
 import com.manishsubah.freesetu.feature.transfer.resources.retry_number
-import com.manishsubah.freesetu.feature.transfer.resources.choose_files
-import com.manishsubah.freesetu.feature.transfer.resources.opening_files
-import com.manishsubah.freesetu.feature.transfer.resources.permission_needed
 import com.manishsubah.freesetu.feature.transfer.resources.send_cancelled
 import com.manishsubah.freesetu.feature.transfer.resources.send_title
 import com.manishsubah.freesetu.feature.transfer.resources.sending
@@ -48,7 +49,7 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, filePicker: FilePic
     }
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     LaunchedEffect(target.key) { viewModel.refresh() }
-    val batches = pending.filter { it.peer == target.key }
+    val batches = remember(pending, target.key) { pending.filter { it.peer == target.key } }
     val openPicker = filePicker.rememberLauncher(viewModel::onFilesPicked)
     val chooseFiles = rememberLocalNetworkPermission { isGranted ->
         if (isGranted) openPicker() else viewModel.onPermissionDenied()

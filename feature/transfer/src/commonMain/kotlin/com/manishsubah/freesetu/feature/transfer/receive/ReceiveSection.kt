@@ -1,10 +1,19 @@
 package com.manishsubah.freesetu.feature.transfer.receive
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
 import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
@@ -53,7 +62,12 @@ private fun ListeningContent(state: ReceiveUiState.Listening, onCancel: () -> Un
         return
     }
 
-    Text(stringResource(Res.string.receive_title), style = MaterialTheme.typography.titleLarge)
+    if (state.isOnNetwork) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(9.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            Text(stringResource(Res.string.receive_title), style = MaterialTheme.typography.labelLarge)
+        }
+    }
     if (transfer is ReceiveStatus.Finished) ReceiveResult(transfer.files)
     if (!state.isOnNetwork) ErrorMessage(stringResource(Res.string.no_network))
 }

@@ -3,6 +3,7 @@ package com.manishsubah.freesetu.core.designsystem.component
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,9 +27,9 @@ private val ButtonSize = 48.dp
 /** [onBack] is null on screens that have nothing to go back to. */
 @Composable
 fun ScreenTitle(text: String, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(ButtonSize)) {
-            if (onBack != null) {
+    Row(modifier = modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            Box(Modifier.size(ButtonSize)) {
                 IconButton(onClick = onBack) {
                     Icon(painterResource(Res.drawable.arrow_back), contentDescription = stringResource(Res.string.back))
                 }
@@ -37,10 +38,10 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier, onBack: (() -> Unit
         Text(
             text = text,
             modifier = Modifier.weight(1f).semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
+            style = if (onBack == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center,
         )
         // As wide as the button, so the title stays in the middle.
-        Box(Modifier.size(ButtonSize))
+        if (onBack != null) Box(Modifier.size(ButtonSize))
     }
 }

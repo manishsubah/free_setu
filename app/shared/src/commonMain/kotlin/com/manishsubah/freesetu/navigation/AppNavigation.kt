@@ -1,11 +1,21 @@
 package com.manishsubah.freesetu.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
@@ -36,11 +46,17 @@ import com.manishsubah.freesetu.feature.transfer.send.SendViewModel
 import com.manishsubah.freesetu.feature.transfer.send.SharedFilesSection
 import com.manishsubah.freesetu.resources.Res
 import com.manishsubah.freesetu.resources.pair_device
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
-private const val FADE_MILLIS = 200
+private const val ENTER_MS = 220
+private const val EXIT_MS = 130
+
+private fun androidx.navigation.NavDestination.isTab() =
+    hasRoute<DevicesRoute>() || hasRoute<HistoryRoute>() || hasRoute<SettingsRoute>()
 
 /** The view models are created here, because several screens show the same transfer, and files can arrive on any screen. */
 @Composable
@@ -57,7 +73,7 @@ fun AppNavigation(sendViewModel: SendViewModel = koinViewModel(), receiveViewMod
                 },
                 aboveDevices = { SharedFilesSection(sendViewModel) },
             ) {
-                PrimaryButton(stringResource(Res.string.pair_device), { navController.open(PairRoute) })
+                PrimaryButton(stringResource(Res.string.pair_device), { navController.open(PairRoute) }, Modifier.fillMaxWidth())
                 SendSection(sendViewModel, onOpen = { navController.open(SendRoute) })
                 ReceiveSection(receiveViewModel)
             }
@@ -66,9 +82,12 @@ fun AppNavigation(sendViewModel: SendViewModel = koinViewModel(), receiveViewMod
         pairingScreens(navController, receiveViewModel)
     }
     // Files from another app need a device, whatever screen was open before.
-    val sendState by sendViewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(sendState.sharedFiles) {
-        if (sendState.sharedFiles.isNotEmpty()) navController.openTab(Tab.Devices)
+    // File progress changes frequently. Only a change to the shared selection affects navigation.
+    val shared by remember(sendViewModel) {
+        sendViewModel.state.map { it.sharedFiles }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    LaunchedEffect(shared) {
+        if (shared.isNotEmpty()) navController.openTab(Tab.Devices)
     }
     // The progress is on the Devices screen.
     ReceiveQuestions(receiveViewModel, onFilesAccepted = { navController.openTab(Tab.Devices) })
@@ -117,6 +136,8 @@ private fun NavGraphBuilder.pairingScreens(navController: NavHostController, rec
 
 @Composable
 private fun TabNavigation(navController: NavHostController, screens: NavGraphBuilder.() -> Unit) {
+    val phone = koinInject<DeviceKind>() == DeviceKind.Phone
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     val current by navController.currentBackStackEntryAsState()
     val selected = when {
         current?.destination?.hasRoute<HistoryRoute>() == true -> Tab.History
@@ -125,14 +146,40 @@ private fun TabNavigation(navController: NavHostController, screens: NavGraphBui
     }
     AppScaffold(
         selected = selected,
-        onSelect = navController::openTab,
+        onSelect = { tab ->
+            if (tab != selected || current?.destination?.isTab() != true) navController.openTab(tab)
+        },
     ) { modifier ->
         NavHost(
             navController = navController,
             startDestination = DevicesRoute,
             modifier = modifier,
-            enterTransition = { fadeIn(tween(FADE_MILLIS)) },
-            exitTransition = { fadeOut(tween(FADE_MILLIS)) },
+            enterTransition = {
+                // The bottom bar already animates the selected tab. Avoid two full-screen layers on phones.
+                when {
+                    phone && targetState.destination.isTab() -> EnterTransition.None
+                    phone -> slideInHorizontally(tween(ENTER_MS, easing = LinearOutSlowInEasing)) { direction * it / 12 }
+                    targetState.destination.isTab() -> fadeIn(tween(ENTER_MS))
+                    else -> fadeIn(tween(ENTER_MS)) + slideInHorizontally(
+                        tween(ENTER_MS, easing = LinearOutSlowInEasing),
+                    ) { direction * it / 12 }
+                }
+            },
+            exitTransition = {
+                if (phone) ExitTransition.None else fadeOut(tween(EXIT_MS))
+            },
+            popEnterTransition = {
+                if (phone) EnterTransition.None else fadeIn(tween(ENTER_MS))
+            },
+            popExitTransition = {
+                val fade = fadeOut(tween(EXIT_MS))
+                when {
+                    phone && initialState.destination.isTab() -> ExitTransition.None
+                    phone -> slideOutHorizontally(tween(EXIT_MS)) { direction * it / 12 }
+                    initialState.destination.isTab() -> fade
+                    else -> fade + slideOutHorizontally(tween(EXIT_MS)) { direction * it / 12 }
+                }
+            },
         ) {
             screens()
             composable<HistoryRoute> { HistoryScreen() }
