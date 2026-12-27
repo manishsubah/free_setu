@@ -30,6 +30,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -60,6 +61,21 @@ class ChooseDeviceViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun searchFailureDoesNotBlockManualEntryOrStartAPairingAttempt() = viewModelTest {
+        viewModel.onTypeInstead()
+        viewModel.onAddressChange("192.168.1.5")
+        discovery.fail = true
+        discovery.found.value = WaitingDevices.Found(listOf(office))
+        assertNull(viewModel.state.value.search)
+        discovery.fail = false
+        viewModel.retrySearch()
+        assertEquals(WaitingDevices.Found(listOf(office)), viewModel.state.value.search)
+        assertEquals("192.168.1.5", viewModel.state.value.typedAddress)
+        assertTrue(guest.addresses.isEmpty())
+        assertEquals(1, discovery.searches.value)
+    }
 
     @Test
     fun showsLaptopsWhileTheyWait() = viewModelTest {
@@ -211,7 +227,8 @@ class ChooseDeviceViewModelTest {
     private class FakeDiscovery : PairingDiscovery {
         val found = MutableStateFlow<WaitingDevices>(WaitingDevices.Found(emptyList()))
         val searches = found.subscriptionCount
-        override fun waitingDevices() = found
+        var fail = false
+        override fun waitingDevices() = found.map { check(!fail); it }
     }
 
     private class FakeGuest : MatchingGuest {

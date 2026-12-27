@@ -14,6 +14,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -144,8 +146,14 @@ private fun TabNavigation(navController: NavHostController, screens: NavGraphBui
         current?.destination?.hasRoute<SettingsRoute>() == true -> Tab.Settings
         else -> Tab.Devices
     }
+    // Desktop preview handlers need a focused descendant, even before the first Tab press.
+    val activeTab = remember { FocusRequester() }
+    LaunchedEffect(current) {
+        if (!phone && current?.destination?.isTab() == true) activeTab.requestFocus()
+    }
     AppScaffold(
         selected = selected,
+        selectedModifier = if (phone) Modifier else Modifier.focusRequester(activeTab),
         onSelect = { tab ->
             if (tab != selected || current?.destination?.isTab() != true) navController.openTab(tab)
         },
@@ -182,7 +190,7 @@ private fun TabNavigation(navController: NavHostController, screens: NavGraphBui
             },
         ) {
             screens()
-            composable<HistoryRoute> { HistoryScreen() }
+            composable<HistoryRoute> { HistoryScreen(onDevices = { navController.openTab(Tab.Devices) }) }
             composable<SettingsRoute> { SettingsScreen() }
         }
     }

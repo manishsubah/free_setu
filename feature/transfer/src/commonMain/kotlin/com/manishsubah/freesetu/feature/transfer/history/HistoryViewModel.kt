@@ -9,6 +9,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -69,8 +71,13 @@ class HistoryViewModel(private val history: TransferHistory, private val platfor
         val before = cursors.last()
         mutable.value = HistoryUiState(filter, beforeId = before)
         observation = viewModelScope.launch {
-            history.page(before, PAGE_SIZE + 1, filter.incoming)
-                .catch { mutable.update { it.copy(loading = false, failed = true) } }
+            flow { emitAll(history.page(before, PAGE_SIZE + 1, filter.incoming)) }
+                .catch { failure ->
+                    if (failure is CancellationException) throw failure
+                    mutable.update {
+                        it.copy(entries = emptyList(), loading = false, failed = true, hasOlder = false)
+                    }
+                }
                 .collect { rows ->
                     mutable.update {
                         it.copy(entries = rows.take(PAGE_SIZE), loading = false, hasOlder = rows.size > PAGE_SIZE)
@@ -80,7 +87,8 @@ class HistoryViewModel(private val history: TransferHistory, private val platfor
     }
 
     fun clearConfirmed() {
-        if (state.value.clearing || state.value.filter != HistoryFilter.All) return
+        val page = state.value
+        if (page.clearing || page.failed || page.entries.isEmpty() || page.filter != HistoryFilter.All) return
         mutable.update { it.copy(clearing = true, clearFailed = false) }
         viewModelScope.launch {
             try {

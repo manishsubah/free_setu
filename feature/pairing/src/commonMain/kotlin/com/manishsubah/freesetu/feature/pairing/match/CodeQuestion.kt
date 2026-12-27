@@ -1,11 +1,12 @@
 package com.manishsubah.freesetu.feature.pairing.match
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.manishsubah.freesetu.core.designsystem.component.ChoiceButtons
@@ -39,7 +40,9 @@ internal fun CodeQuestion(question: MatchingQuestion, onAnswer: (Boolean) -> Uni
 private fun Digits(digits: String) = Text(
     text = digits,
     // Otherwise a screen reader says "four hundred eighty-two thousand", which is hard to compare.
-    modifier = Modifier.semantics { contentDescription = digits.toList().joinToString(" ") },
+    modifier = Modifier.clearAndSetSemantics { contentDescription = digits.toList().joinToString(" ") },
     style = MaterialTheme.typography.displayMedium,
     letterSpacing = DigitSpacing,
+    maxLines = 1,
+    autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = MaterialTheme.typography.displayMedium.fontSize),
 )

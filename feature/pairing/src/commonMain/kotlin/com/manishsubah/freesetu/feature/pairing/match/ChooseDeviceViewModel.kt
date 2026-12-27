@@ -5,26 +5,33 @@ import androidx.lifecycle.viewModelScope
 import com.manishsubah.freesetu.core.domain.ConnectOutcome
 import com.manishsubah.freesetu.core.domain.MatchingGuest
 import com.manishsubah.freesetu.core.domain.MatchingQuestion
-import com.manishsubah.freesetu.core.domain.PairingOutcome
 import com.manishsubah.freesetu.core.domain.PairingDiscovery
+import com.manishsubah.freesetu.core.domain.PairingOutcome
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import com.manishsubah.freesetu.core.domain.WaitingDevice
 import com.manishsubah.freesetu.core.domain.WaitingDevices
 import com.manishsubah.freesetu.feature.pairing.UserAnswer
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** [typedAddress] is null until the user wants to type one. */
 data class ChooseDeviceUiState(
-    val search: WaitingDevices = WaitingDevices.Found(emptyList()),
+    /** Null when discovery failed. Manual pairing is still available. */
+    val search: WaitingDevices? = WaitingDevices.Found(emptyList()),
     val typedAddress: String? = null,
     val step: ChooseDeviceStep = ChooseDeviceStep.Ready,
 )
@@ -55,8 +62,23 @@ class ChooseDeviceViewModel(private val guest: MatchingGuest, private val discov
 
     private val pairing = MutableStateFlow(ChooseDeviceUiState())
 
+    private val attempts = MutableStateFlow(0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val search = attempts.flatMapLatest {
+        flow<WaitingDevices?> {
+            emit(WaitingDevices.Found(emptyList()))
+            emitAll(discovery.waitingDevices())
+        }.catch { failure ->
+            if (failure is CancellationException) throw failure
+            emit(null)
+        }
+    }
+
+    fun retrySearch() = attempts.update { it + 1 }
+
     /** The search runs only while a screen reads this, because it keeps the Wi-Fi of the phone awake. */
-    val state: StateFlow<ChooseDeviceUiState> = combine(pairing, discovery.waitingDevices()) { shown, found ->
+    val state: StateFlow<ChooseDeviceUiState> = combine(pairing, search) { shown, found ->
         shown.copy(search = found)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SEARCH_AFTER_CLOSING), ChooseDeviceUiState())
 

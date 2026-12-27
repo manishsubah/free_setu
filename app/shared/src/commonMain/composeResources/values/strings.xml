@@ -5,4 +5,12 @@
     <string name="pair_device">Pair a device</string>
     <string name="choose_files">Choose files to send</string>
     <string name="unsupported">Sending files is not available on %1$s yet.</string>
+    <string name="drop_copy">Use Copy to share files. Hold Option on Mac or Ctrl on Windows.</string>
+    <string name="drop_hint">Drop files to review</string>
+    <string name="drop_review">Review files (%1$d)</string>
+    <string name="drop_invalid">Choose up to %1$d readable files. Folders, links and private app data are unavailable.</string>
+    <string name="drop_choose">Choose a device</string>
+    <string name="drop_cancel">Cancel</string>
+    <string name="drop_close">Close</string>
+    <string name="drop_checking">Checking files…</string>
 </resources>

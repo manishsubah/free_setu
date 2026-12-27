@@ -16,12 +16,21 @@ sealed interface SettingsUiState {
     data class Ready(val ownKey: KeyFingerprint) : SettingsUiState
 }
 
-class SettingsViewModel(ownKey: OwnKey) : ViewModel() {
+class SettingsViewModel(private val ownKey: OwnKey) : ViewModel() {
 
     private val _state = MutableStateFlow<SettingsUiState>(SettingsUiState.Loading)
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     init {
+        load()
+    }
+
+    fun retry() {
+        if (_state.value == SettingsUiState.Failed) load()
+    }
+
+    private fun load() {
+        _state.value = SettingsUiState.Loading
         viewModelScope.launch {
             _state.value = try {
                 SettingsUiState.Ready(ownKey.read())

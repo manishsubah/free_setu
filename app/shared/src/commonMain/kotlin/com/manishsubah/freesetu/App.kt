@@ -22,6 +22,6 @@ internal fun UnsupportedApp() = AppTheme {
 }
 
 @Composable
-private fun AppTheme(content: @Composable () -> Unit) = FreeSetuTheme {
+internal fun AppTheme(content: @Composable () -> Unit) = FreeSetuTheme {
     Surface(modifier = Modifier.fillMaxSize(), content = content)
 }

@@ -66,7 +66,7 @@
 
     <string name="receive_title">Ready to receive</string>
     <string name="starting">Starting…</string>
-    <string name="no_network">This device is not connected to a network.</string>
+    <string name="no_network">Connect both devices to the same Wi-Fi to share files.</string>
     <plurals name="files_offered">
         <item quantity="one">%1$s wants to send you a file</item>
         <item quantity="other">%1$s wants to send you %2$d files</item>
@@ -117,11 +117,11 @@
     <string name="history_received">Received</string>
     <string name="history_to">Sent to %1$s</string>
     <string name="history_from">Received from %1$s</string>
-    <string name="history_empty">Completed transfers will appear here.</string>
+    <string name="history_empty">Files you send and receive will appear here once the transfer finishes.</string>
     <string name="history_empty_sent">No files sent yet.</string>
     <string name="history_empty_received">No files received yet.</string>
     <string name="history_loading">Loading history…</string>
-    <string name="history_failed">Could not load history.</string>
+    <string name="history_failed">Couldn’t load your transfer history. Try again to refresh the list.</string>
     <string name="history_retry">Try again</string>
     <string name="history_newer">Newer</string>
     <string name="history_older">Older</string>
@@ -133,4 +133,10 @@
     <string name="history_downloads_failed">Could not open Downloads. Look for Free Setu in your Downloads folder.</string>
     <string name="history_folder">Open download folder</string>
     <string name="history_folder_failed">Could not open the download folder. Check the folder in Settings.</string>
+    <string name="history_empty_title">No transfers yet</string>
+    <string name="history_sent_help">Choose a paired device and select files to send. Completed files will appear here.</string>
+    <string name="history_received_help">Ask a paired device to send you a file. It will appear here after you accept and save it.</string>
+    <string name="history_devices">Go to Devices</string>
+    <string name="history_show_all">Show all transfers</string>
+    <string name="history_page_empty">No more transfers on this page</string>
 </resources>

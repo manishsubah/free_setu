@@ -24,6 +24,22 @@ class SettingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun retryAfterFailureRunsOnlyOneRead() {
+        var calls = 0
+        val model = SettingsViewModel {
+            if (++calls == 1) error("Read failed")
+            key.await()
+        }
+        assertEquals(SettingsUiState.Failed, model.state.value)
+        repeat(2) { model.retry() }
+        assertEquals(SettingsUiState.Loading, model.state.value)
+        val fingerprint = KeyFingerprint("b".repeat(64))
+        key.complete(fingerprint)
+        assertEquals(SettingsUiState.Ready(fingerprint), model.state.value)
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun showsTheKeyOnceItIsRead() {
         val viewModel = SettingsViewModel { key.await() }
         assertEquals(SettingsUiState.Loading, viewModel.state.value)

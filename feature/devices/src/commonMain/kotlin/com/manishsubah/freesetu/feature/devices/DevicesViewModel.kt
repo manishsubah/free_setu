@@ -9,22 +9,23 @@ import com.manishsubah.freesetu.core.domain.PairedDevice
 import com.manishsubah.freesetu.core.domain.PairedDevices
 import com.manishsubah.freesetu.core.domain.PeerAddress
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -54,6 +55,7 @@ sealed interface DevicesUiState {
 
 /** The search for paired devices on this network. */
 sealed interface Search {
+    data object Failed : Search
     data class Allowed(val addresses: Map<KeyFingerprint, List<PeerAddress>> = emptyMap()) : Search
 
     /** [isRefused] is true after the user has answered no. */
@@ -74,6 +76,7 @@ class DevicesViewModel(private val pairedDevices: PairedDevices, private val dis
     val state: StateFlow<DevicesUiState> = combine(list, search(), isSearchRefused) { shown, nearby, isRefused ->
         if (shown !is DevicesUiState.Paired) return@combine shown
         val search = when (nearby) {
+            null -> Search.Failed
             is Nearby.Found -> Search.Allowed(nearby.addresses)
             Nearby.NotAllowed -> Search.NotAllowed(isRefused)
         }
@@ -88,9 +91,11 @@ class DevicesViewModel(private val pairedDevices: PairedDevices, private val dis
 
     fun onRetry() = watch()
 
+    fun retrySearch() = searchNumber.update { it + 1 }
+
     fun onLocalNetworkAnswer(isAllowed: Boolean) {
         isSearchRefused.value = !isAllowed
-        if (isAllowed) searchNumber.update { it + 1 }
+        if (isAllowed) retrySearch()
     }
 
     fun onRemove(device: PairedDevice) = updatePaired { it.copy(toRemove = device, hasRemoveFailed = false) }
@@ -106,18 +111,23 @@ class DevicesViewModel(private val pairedDevices: PairedDevices, private val dis
         }
     }
 
-    private fun search(): Flow<Nearby> {
+    private fun search(): Flow<Nearby?> {
         val keys = list.map { shown -> (shown as? DevicesUiState.Paired)?.devices.orEmpty().map { it.key }.toSet() }
         return combine(keys.distinctUntilChanged(), searchNumber) { wanted, _ -> wanted }.flatMapLatest { wanted ->
-            val nothingYet = Nearby.Found(emptyMap())
-            if (wanted.isEmpty()) flowOf(nothingYet) else discovery.nearby(wanted).onStart { emit(nothingYet) }
+            flow<Nearby?> {
+                emit(Nearby.Found(emptyMap()))
+                if (wanted.isNotEmpty()) emitAll(discovery.nearby(wanted))
+            }.catch { failure ->
+                if (failure is CancellationException) throw failure
+                emit(null)
+            }
         }
     }
 
     private fun watch() {
         watching?.cancel()
         list.value = DevicesUiState.Loading
-        watching = pairedDevices.all()
+        watching = flow { emitAll(pairedDevices.all()) }
             .onEach(::showDevices)
             .catch { list.value = DevicesUiState.Failed }
             .launchIn(viewModelScope)

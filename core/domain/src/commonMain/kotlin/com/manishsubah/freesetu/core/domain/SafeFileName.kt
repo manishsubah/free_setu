@@ -42,8 +42,9 @@ value class SafeFileName private constructor(val value: String) {
             return SafeFileName(if (device in RESERVED_ON_WINDOWS) "$REPLACEMENT$limited" else limited)
         }
 
-        private fun isAllowed(char: Char) =
-            char !in FORBIDDEN && !char.isISOControl() && MISLEADING.none { char in it }
+        fun isMisleading(char: Char) = char.isISOControl() || MISLEADING.any { char in it }
+
+        private fun isAllowed(char: Char) = char !in FORBIDDEN && !isMisleading(char)
 
         private fun isDotOrSpace(char: Char) = char == '.' || char.isWhitespace()
 

@@ -24,7 +24,7 @@ fun main() {
             // Tall enough to show the whole QR code without scrolling.
             state = rememberWindowState(size = DpSize(840.dp, 760.dp)),
         ) {
-            App()
+            DesktopApp()
         }
     }
 }

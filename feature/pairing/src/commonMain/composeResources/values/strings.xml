@@ -63,4 +63,8 @@
     <string name="connect">Connect</string>
     <string name="connecting">Connecting…</string>
     <string name="enter_unreachable">No answer. Check that the other device still shows its name, and that both devices are on the same Wi-Fi. If you typed the address, check it too.</string>
+    <string name="no_waiting_devices">No devices found yet</string>
+    <string name="search_help">Check that both devices are on the same Wi-Fi. We’ll keep looking while this screen is open.</string>
+    <string name="search_failed">Couldn’t search this network. Check Wi-Fi or enter the address shown on the other device.</string>
+    <string name="retry_search">Search again</string>
 </resources>

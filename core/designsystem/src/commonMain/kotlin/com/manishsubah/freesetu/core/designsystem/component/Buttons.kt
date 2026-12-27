@@ -17,7 +17,7 @@ import com.manishsubah.freesetu.core.designsystem.theme.Spacing
 /** The main action of a screen. Show only one at a time. */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Button(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
+    Button(onClick = onClick, modifier = modifier.heightIn(min = 48.dp).keyboardFocusRing(), shape = MaterialTheme.shapes.medium) {
         Text(text)
     }
 }
@@ -26,7 +26,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.heightIn(min = 48.dp).keyboardFocusRing(),
         shape = MaterialTheme.shapes.medium,
         // Material's default outline is hard to see on a panel.
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),

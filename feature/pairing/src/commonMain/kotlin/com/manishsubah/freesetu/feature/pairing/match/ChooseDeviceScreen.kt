@@ -22,7 +22,9 @@ import com.manishsubah.freesetu.core.designsystem.component.ScreenColumn
 import com.manishsubah.freesetu.core.designsystem.component.ScreenTitle
 import com.manishsubah.freesetu.core.designsystem.component.SecondaryButton
 import com.manishsubah.freesetu.core.designsystem.component.SuccessMessage
+import com.manishsubah.freesetu.core.designsystem.component.initialKeyboardFocus
 import com.manishsubah.freesetu.core.designsystem.permission.rememberLocalNetworkPermission
+import com.manishsubah.freesetu.core.domain.WaitingDevices
 import com.manishsubah.freesetu.feature.pairing.resources.Res
 import com.manishsubah.freesetu.feature.pairing.resources.address_invalid
 import com.manishsubah.freesetu.feature.pairing.resources.address_label
@@ -61,7 +63,9 @@ fun ChooseDeviceScreen(
             ChooseDeviceStep.Ready, is ChooseDeviceStep.Problem -> {
                 Text(stringResource(Res.string.enter_help), textAlign = TextAlign.Center)
                 if (step is ChooseDeviceStep.Problem) ErrorMessage(problemText(step))
-                DeviceList(state.search, viewModel::onChoose, onAllow = allowSearch)
+                if (state.typedAddress == null || (state.search as? WaitingDevices.Found)?.devices?.isNotEmpty() == true) {
+                    DeviceList(state.search, viewModel::retrySearch, viewModel::onChoose, onAllow = allowSearch)
+                }
                 when (val address = state.typedAddress) {
                     null -> SecondaryButton(stringResource(Res.string.type_address), viewModel::onTypeInstead)
                     else -> {
@@ -96,7 +100,7 @@ private fun AddressField(address: String, isWrong: Boolean, onChange: (String) -
             onChange(it)
         },
         label = { Text(stringResource(Res.string.address_label)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().initialKeyboardFocus(),
         singleLine = true,
         isError = isWrong,
         keyboardOptions = KeyboardOptions(

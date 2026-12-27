@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.manishsubah.freesetu.core.designsystem.theme.Spacing
@@ -23,7 +25,7 @@ import com.manishsubah.freesetu.core.designsystem.theme.Spacing
 fun PanelTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        modifier = modifier,
+        modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.titleMedium,
         textAlign = TextAlign.Center,
     )

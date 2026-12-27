@@ -8,15 +8,25 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
 import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
 import com.manishsubah.freesetu.core.designsystem.component.Panel
 import com.manishsubah.freesetu.core.designsystem.component.PanelTitle
+import com.manishsubah.freesetu.core.designsystem.component.initialKeyboardFocus
+import com.manishsubah.freesetu.core.designsystem.component.keyboardFocusRing
 import com.manishsubah.freesetu.core.designsystem.theme.Spacing
 import com.manishsubah.freesetu.core.domain.DeviceName
 import com.manishsubah.freesetu.feature.settings.resources.*
@@ -32,7 +42,7 @@ internal fun DeviceNamePanel(model: DeviceNameViewModel = koinViewModel()) {
             NameUiState.Loading -> LoadingMessage(stringResource(Res.string.name_loading))
             NameUiState.Failed -> {
                 ErrorMessage(stringResource(Res.string.name_failed))
-                TextButton(onClick = model::load) { Text(stringResource(Res.string.retry)) }
+                TextButton(modifier = Modifier.keyboardFocusRing(), onClick = model::load) { Text(stringResource(Res.string.retry)) }
             }
             is NameUiState.Ready -> NameContent(current, model)
         }
@@ -41,13 +51,21 @@ internal fun DeviceNamePanel(model: DeviceNameViewModel = koinViewModel()) {
 
 @Composable
 private fun NameContent(state: NameUiState.Ready, model: DeviceNameViewModel) {
+    val editing = state.draft != null || state.resetTo != null
+    val input = LocalInputModeManager.current
+    val editButton = remember { FocusRequester() }
+    var wasEditing by remember { mutableStateOf(false) }
+    LaunchedEffect(editing) {
+        if (wasEditing && !editing && input.inputMode == InputMode.Keyboard) editButton.requestFocus()
+        wasEditing = editing
+    }
     when {
         state.draft != null -> OutlinedTextField(
             value = state.draft,
             onValueChange = model::change,
             singleLine = true,
             enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().initialKeyboardFocus(),
             label = { Text(stringResource(Res.string.device_name)) },
             isError = state.candidate == null,
             supportingText = {
@@ -63,16 +81,20 @@ private fun NameContent(state: NameUiState.Ready, model: DeviceNameViewModel) {
     Text(stringResource(Res.string.name_help), textAlign = TextAlign.Center)
     if (state.failed) ErrorMessage(stringResource(Res.string.name_change_failed))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally)) {
-        if (state.draft != null || state.resetTo != null) {
-            TextButton(onClick = model::cancel, enabled = !state.busy) { Text(stringResource(Res.string.cancel)) }
-            Button(onClick = model::save, enabled = !state.busy && (state.resetTo != null || state.canSave)) {
+        if (editing) {
+            TextButton(modifier = Modifier.keyboardFocusRing(), onClick = model::cancel, enabled = !state.busy) { Text(stringResource(Res.string.cancel)) }
+            Button(modifier = Modifier.keyboardFocusRing(), onClick = model::save, enabled = !state.busy && (state.resetTo != null || state.canSave)) {
                 Text(stringResource(if (state.resetTo == null) Res.string.save else Res.string.confirm_reset))
             }
         } else {
             if (state.custom) {
-                TextButton(onClick = model::previewReset, enabled = !state.busy) { Text(stringResource(Res.string.reset)) }
+                TextButton(modifier = Modifier.keyboardFocusRing(), onClick = model::previewReset, enabled = !state.busy) { Text(stringResource(Res.string.reset)) }
             }
-            Button(onClick = model::edit, enabled = !state.busy) { Text(stringResource(Res.string.edit_name)) }
+            Button(
+                modifier = Modifier.focusRequester(editButton).keyboardFocusRing(),
+                onClick = model::edit,
+                enabled = !state.busy,
+            ) { Text(stringResource(Res.string.edit_name)) }
         }
     }
 }

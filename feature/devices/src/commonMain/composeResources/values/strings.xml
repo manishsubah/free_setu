@@ -1,7 +1,7 @@
 <resources>
     <string name="devices_title">Devices</string>
     <string name="loading">Loading your devices…</string>
-    <string name="no_devices">No paired devices yet. Pair once, and the devices recognize each other from then on.</string>
+    <string name="no_devices">Open Free Setu on both devices and connect them to the same Wi-Fi. Pair once to start sharing files.</string>
     <string name="list_failed">Your paired devices could not be read.</string>
     <string name="try_again">Try again</string>
     <string name="kind_phone">Phone</string>
@@ -17,4 +17,8 @@
     <string name="keep">Keep</string>
     <string name="remove_failed">The device could not be removed. Try again.</string>
     <string name="tap_to_resume">%1$s · Tap to resume or send</string>
+    <string name="empty_title">No paired devices yet</string>
+    <string name="search_failed">Couldn’t check which devices are nearby. Check your Wi-Fi connection and try again.</string>
+    <string name="send_action">Send files</string>
+    <string name="resume_action">Resume or send files</string>
 </resources>

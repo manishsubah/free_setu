@@ -49,6 +49,47 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun failureBeforeTheQueryStartsCanRetryTheSameFilter() {
+        var unavailable = true
+        val store = object : TransferHistory by history {
+            override fun page(beforeId: Long, limit: Int, incoming: Boolean?): kotlinx.coroutines.flow.Flow<List<HistoryEntry>> {
+                check(!unavailable)
+                return history.page(beforeId, limit, incoming)
+            }
+        }
+        val screen = HistoryViewModel(store, HistoryPlatform({ it.toString() }, {}))
+        try {
+            assertTrue(screen.state.value.failed)
+            screen.select(HistoryFilter.Sent)
+            assertTrue(screen.state.value.failed)
+            screen.clearConfirmed()
+            unavailable = false
+            screen.retry()
+            assertEquals(HistoryFilter.Sent, screen.state.value.filter)
+            assertFalse(screen.state.value.failed)
+            assertEquals(50, screen.state.value.entries.size)
+            assertTrue(screen.state.value.entries.none { it.incoming })
+        } finally {
+            ViewModelStore().apply { put("second", screen) }.clear()
+        }
+    }
+
+    @Test
+    fun aFailedObservationHidesStaleFilesAndDisablesPagingUntilRetry() {
+        fail = true
+        rows.value = rows.value.drop(1)
+        assertTrue(state.failed)
+        assertTrue(state.entries.isEmpty())
+        assertFalse(state.hasOlder)
+        model.older()
+        assertEquals(Long.MAX_VALUE, state.beforeId)
+        fail = false
+        model.retry()
+        assertEquals(rows.value.take(50), state.entries)
+        assertEquals(1, rows.subscriptionCount.value)
+    }
+
+    @Test
     fun pagesDoNotOverlapAndOnlyOneQueryStaysActive() {
         val first = state.entries
         assertEquals(50, first.size)

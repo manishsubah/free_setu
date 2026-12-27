@@ -30,7 +30,7 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier, onBack: (() -> Unit
     Row(modifier = modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             Box(Modifier.size(ButtonSize)) {
-                IconButton(onClick = onBack) {
+                IconButton(modifier = Modifier.initialKeyboardFocus().keyboardFocusRing(), onClick = onBack) {
                     Icon(painterResource(Res.drawable.arrow_back), contentDescription = stringResource(Res.string.back))
                 }
             }

@@ -22,6 +22,15 @@ class PathSourceTest {
     fun tearDown() = folder.deleteRecursively()
 
     @Test
+    fun rejectsAFileReplacedWithALinkAfterSelection() {
+        val path = Files.createFile(folder.resolve("selected"))
+        val source = PathSource(path)
+        Files.delete(path)
+        Files.createSymbolicLink(path, Files.createFile(folder.resolve("other")))
+        assertFailsWith<IOException> { source.open().use { } }
+    }
+
+    @Test
     fun readsTheWholeFile() {
         val content = ByteArray(10_000) { it.toByte() }
         val path = folder.resolve("Ünï 漢字 😀.jpg").apply { writeBytes(content) }

@@ -8,11 +8,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
 import com.manishsubah.freesetu.core.designsystem.component.Panel
 import com.manishsubah.freesetu.core.designsystem.component.PanelTitle
+import com.manishsubah.freesetu.core.designsystem.component.keyboardFocusRing
 import com.manishsubah.freesetu.core.designsystem.theme.Spacing
 import com.manishsubah.freesetu.feature.settings.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -28,15 +30,15 @@ internal fun DownloadFolderPanel(model: DownloadFolderViewModel = koinViewModel(
         if (state.failed) ErrorMessage(stringResource(Res.string.folder_failed))
         Text(stringResource(Res.string.folder_help), textAlign = TextAlign.Center)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally)) {
-            Button(onClick = { model.choose(choose) }, enabled = !state.busy) { Text(choose) }
+            Button(modifier = Modifier.keyboardFocusRing(), onClick = { model.choose(choose) }, enabled = !state.busy) { Text(choose) }
             if (state.choice != null) {
-                TextButton(onClick = model::open, enabled = !state.busy) { Text(stringResource(Res.string.open_folder)) }
+                TextButton(modifier = Modifier.keyboardFocusRing(), onClick = model::open, enabled = !state.busy) { Text(stringResource(Res.string.open_folder)) }
             }
             if (state.choice?.custom == true || state.failed) {
-                TextButton(onClick = model::reset, enabled = !state.busy) { Text(stringResource(Res.string.default_folder)) }
+                TextButton(modifier = Modifier.keyboardFocusRing(), onClick = model::reset, enabled = !state.busy) { Text(stringResource(Res.string.default_folder)) }
             }
             if (state.failed) {
-                TextButton(onClick = model::reload, enabled = !state.busy) { Text(stringResource(Res.string.retry)) }
+                TextButton(modifier = Modifier.keyboardFocusRing(), onClick = model::reload, enabled = !state.busy) { Text(stringResource(Res.string.retry)) }
             }
         }
     }

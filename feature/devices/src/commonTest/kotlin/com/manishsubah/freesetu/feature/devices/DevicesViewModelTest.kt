@@ -43,6 +43,17 @@ class DevicesViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun failedDiscoveryPreservesPairedDevicesAndCanRestart() {
+        val model = viewModelWith(laptop)
+        discovery.fail()
+        assertEquals(Search.Failed, model.search())
+        assertEquals(listOf(laptop), assertIs<DevicesUiState.Paired>(model.state.value).devices)
+        model.retrySearch()
+        assertEquals(Search.Allowed(), model.search())
+        assertEquals(1, discovery.running)
+    }
+
+    @Test
     fun showsDevicesAsTheyAreAddedAndRemoved() {
         val viewModel = openScreen()
         assertEquals(DevicesUiState.Loading, viewModel.state.value)
@@ -199,6 +210,8 @@ class DevicesViewModelTest {
         val searches = mutableListOf<Set<KeyFingerprint>>()
         var running = 0
         private var results = Channel<Nearby>(Channel.UNLIMITED)
+
+        fun fail() = results.close(IllegalStateException("Search unavailable"))
 
         fun report(result: Nearby) {
             results.trySend(result)
