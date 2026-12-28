@@ -42,7 +42,7 @@ class DesktopDownloads(
 
     suspend fun openFolder(): Unit = withContext(io) {
         val path = current()
-        if (path == default) Files.createDirectories(path)
+        if (path == default) defaultSink.prepareFolder()
         if (!Files.isDirectory(path, NOFOLLOW_LINKS)) throw IOException("Folder unavailable")
         java.awt.Desktop.getDesktop().open(path.toFile())
     }
@@ -52,7 +52,7 @@ class DesktopDownloads(
             // Null in an older checkpoint means the original Downloads/Free Setu folder.
             val saved = if (resume == null) store.read() else resume.customFolder
             if (saved == null) {
-                if (Files.isSymbolicLink(default)) throw IOException("Default folder redirected")
+                defaultSink.verifyFolder()
                 return@withContext defaultSink
             }
             val path = checked(Path.of(saved))

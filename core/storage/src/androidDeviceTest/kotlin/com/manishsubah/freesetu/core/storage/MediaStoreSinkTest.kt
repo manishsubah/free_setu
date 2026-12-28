@@ -4,7 +4,13 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.platform.app.InstrumentationRegistry
+import com.manishsubah.freesetu.core.domain.PartialFileId
+import com.manishsubah.freesetu.core.domain.SafeFileName
 import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.AfterTest
 
 class MediaStoreSinkTest : FileSinkContract() {
@@ -28,6 +34,25 @@ class MediaStoreSinkTest : FileSinkContract() {
         return rows.associate { (id, name) ->
             val uri = collection.buildUpon().appendPath("$id").build()
             name to context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+        }
+    }
+
+    @Test
+    fun pendingRowsAreScopedToTheConfiguredFolderAndCanonicalId() {
+        val name = SafeFileName.from("note.txt")
+        sink.create(name).use { file ->
+            file.write(byteArrayOf(1, 2, 3), 3)
+            val other = MediaStoreSink("Other-$folderName") { context }
+            assertNull(other.read(file.id)?.use { it.size })
+            assertNull(other.reopen(file.id, name)?.use { it.id })
+            other.delete(file.id)
+            for (alias in listOf("+", "0")) {
+                val id = PartialFileId(alias + file.id.value)
+                assertNull(sink.read(id)?.use { it.size })
+                assertNull(sink.reopen(id, name)?.use { it.id })
+                sink.delete(id)
+            }
+            assertEquals(3L, assertNotNull(sink.read(file.id)).use { it.size })
         }
     }
 

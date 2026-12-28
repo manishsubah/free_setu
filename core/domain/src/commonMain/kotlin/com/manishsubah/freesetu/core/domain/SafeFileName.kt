@@ -33,13 +33,12 @@ value class SafeFileName private constructor(val value: String) {
             setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") }
 
         fun from(untrusted: String): SafeFileName {
-            val cleaned = untrusted
-                .map { if (isAllowed(it)) it else REPLACEMENT }
-                .joinToString("")
-                .trim(::isDotOrSpace)
+            val cleaned = buildString(untrusted.length) {
+                for (char in untrusted) append(if (isAllowed(char)) char else REPLACEMENT)
+            }.trim(::isDotOrSpace)
             val limited = limitLength(cleaned).ifEmpty { FALLBACK }
             val device = limited.substringBefore('.').trimEnd().uppercase()
-            return SafeFileName(if (device in RESERVED_ON_WINDOWS) "$REPLACEMENT$limited" else limited)
+            return SafeFileName(if (device in RESERVED_ON_WINDOWS) limitLength("$REPLACEMENT$limited") else limited)
         }
 
         fun isMisleading(char: Char) = char.isISOControl() || MISLEADING.any { char in it }
@@ -49,14 +48,13 @@ value class SafeFileName private constructor(val value: String) {
         private fun isDotOrSpace(char: Char) = char == '.' || char.isWhitespace()
 
         private fun limitLength(name: String): String {
-            if (name.encodeToByteArray().size <= MAX_BYTES) return name
-            val (base, extension) = splitExtension(name)
-            val bytesForBase = MAX_BYTES - extension.encodeToByteArray().size
-            var end = minOf(base.length, bytesForBase)
-            while (base.substring(0, end).encodeToByteArray().size > bytesForBase) end--
-            // Do not cut an emoji in half.
-            if (end > 0 && base[end - 1].isHighSurrogate()) end--
-            return base.substring(0, end).trimEnd(::isDotOrSpace) + extension
+            val bytes = name.encodeToByteArray()
+            if (bytes.size <= MAX_BYTES) return name
+            val extension = splitExtension(name).second
+            var end = MAX_BYTES - extension.encodeToByteArray().size
+            // Back up at most three UTF-8 continuation bytes to avoid splitting a character.
+            while ((bytes[end].toInt() and 0xC0) == 0x80) end--
+            return bytes.decodeToString(endIndex = end).trimEnd(::isDotOrSpace) + extension
         }
 
         /** The extension keeps its dot, so both parts together are the whole name. */

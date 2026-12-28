@@ -26,6 +26,15 @@ abstract class FileSinkContract {
     protected abstract fun savedFiles(): Map<String, String>
 
     @Test
+    fun receivedNamesStayInTheDestinationAndNeverReplaceAnExistingFile() {
+        val names = listOf("../note.txt", "..\\note.txt", "/tmp/report.txt", "photo\u202Egpj.exe", "line\nbreak.txt")
+        val saved = names.mapIndexed { index, name -> save(name, "part $index") }
+        assertEquals(names.size, saved.toSet().size)
+        assertTrue(saved.all { it == SafeFileName.from(it).value })
+        assertEquals(saved.mapIndexed { index, name -> name to "part $index" }.toMap(), savedFiles())
+    }
+
+    @Test
     fun aFileAppearsOnlyWhenItIsComplete() {
         assertTrue(sink.hasSpaceFor(5))
         sink.create(SafeFileName.from("note.txt")).use { file ->
@@ -127,9 +136,12 @@ abstract class FileSinkContract {
     @Test
     fun aContinuedFileNeverReplacesAnotherOne() {
         val id = keep("note.txt", "from the sender")
-        save("note.txt", "saved meanwhile")
-        val name = assertNotNull(afterRestart().reopen(id, SafeFileName.from("note.txt"))).use { it.finish().value }
-        assertEquals(mapOf("note.txt" to "saved meanwhile", name to "from the sender"), savedFiles())
+        // Android 10 reserves the first name at creation. Other sinks assign it when publishing.
+        val other = save("note.txt", "saved meanwhile")
+        val resumed = assertNotNull(afterRestart().reopen(id, SafeFileName.from("note.txt"))).use { it.finish().value }
+        assertTrue(other != resumed)
+        assertTrue(other == "note.txt" || resumed == "note.txt")
+        assertEquals(mapOf(other to "saved meanwhile", resumed to "from the sender"), savedFiles())
     }
 
     @Test

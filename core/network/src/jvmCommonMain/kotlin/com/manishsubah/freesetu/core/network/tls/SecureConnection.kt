@@ -19,6 +19,8 @@ class SecureConnection internal constructor(
     val input: InputStream get() = socket.inputStream
     val output: OutputStream get() = socket.outputStream
 
+    internal val negotiatedProtocol: String get() = socket.session.protocol
+
     /** Where the other device is on this network, or null when it does not use IPv4. */
     internal val peerHost: String? get() = (rawSocket.inetAddress as? Inet4Address)?.hostAddress
 

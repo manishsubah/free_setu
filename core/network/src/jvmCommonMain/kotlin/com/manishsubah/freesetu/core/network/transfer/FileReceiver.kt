@@ -9,6 +9,7 @@ import com.manishsubah.freesetu.core.domain.PartialFiles
 import com.manishsubah.freesetu.core.domain.ReceiveDestination
 import com.manishsubah.freesetu.core.domain.ReceiveFailure
 import com.manishsubah.freesetu.core.domain.ReceivedFile
+import com.manishsubah.freesetu.core.domain.UnfinishedTransfer
 import com.manishsubah.freesetu.core.domain.UnfinishedTransfers
 import com.manishsubah.freesetu.core.network.tls.IDLE_TIMEOUT
 import com.manishsubah.freesetu.core.network.tls.SecureConnection
@@ -140,15 +141,17 @@ internal class FileReceiver(
         ) return channel.send(Answer(Decision.Declined))
 
         val destination: FileSink
-        val plan = try {
+        val plan: ResumePlan
+        val hasSpace: Boolean
+        try {
             destination = sink.forTransfer(saved)
             if (destination !is PartialFiles) return channel.send(Answer(Decision.Declined))
-            val plan = ResumePlan(saved, destination)
-            if (!destination.hasSpaceFor(plan.remaining)) return channel.send(Answer(Decision.NotEnoughSpace))
-            plan
+            plan = ResumePlan(saved, destination)
+            hasSpace = destination.hasSpaceFor(plan.remaining)
         } catch (_: IOException) {
-            return channel.send(Answer(Decision.CannotSave))
+            return refuseResume(saved, channel, ReceiveFailure.CannotSave, Decision.CannotSave)
         }
+        if (!hasSpace) return refuseResume(saved, channel, ReceiveFailure.NotEnoughSpace, Decision.NotEnoughSpace)
         connection.setIdleTimeout(idleTimeout)
         val checkpoint = Checkpoint(transfers, id)
         runTransfer(offer, channel, connection, destination, checkpoint, plan, null) { channel.receiveMessage() }
@@ -226,6 +229,20 @@ internal class FileReceiver(
         } finally {
             cancelling.cancel()
         }
+    }
+
+    /** The user can free space and retry this same accepted batch, so keep its checkpoint. */
+    private suspend fun refuseResume(
+        saved: UnfinishedTransfer,
+        channel: TransferChannel,
+        failure: ReceiveFailure,
+        decision: Decision,
+    ) {
+        val files = saved.files.map {
+            ReceivedFile(it.offer.name.value, if (it.completed) null else failure)
+        }
+        onEvent(ListenerEvent.Finished(files))
+        channel.send(Answer(decision))
     }
 
     private suspend fun refuse(offer: Offer, channel: TransferChannel, reason: ReceiveFailure, decision: Decision) {

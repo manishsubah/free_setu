@@ -1,6 +1,7 @@
 package com.manishsubah.freesetu.core.storage
 
 import com.manishsubah.freesetu.core.domain.SafeFileName
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -21,6 +22,7 @@ import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -66,6 +68,43 @@ class FolderSinkTest : FileSinkContract() {
     private fun Path.aged(days: Int) = apply {
         writeText("half")
         setLastModifiedTime(FileTime.from(Instant.now().minus(Duration.ofDays(days.toLong()))))
+    }
+
+    @Test
+    fun defaultFolderRedirectedAfterSpaceCheckCannotReceiveFiles() {
+        val outside = root.resolve("other").createDirectory()
+        folder.parent.createDirectories()
+        assertTrue(sink.hasSpaceFor(1))
+        folder.createSymbolicLinkPointingTo(outside)
+        assertFailsWith<IOException> { save("note.txt", "x") }
+        assertTrue(outside.listDirectoryEntries().isEmpty())
+    }
+
+    @Test
+    fun redirectedDownloadsParentCannotCreateASubfolder() {
+        val outside = root.resolve("other").createDirectory()
+        folder.parent.createSymbolicLinkPointingTo(outside)
+        assertFailsWith<IOException> { save("note.txt", "x") }
+        assertTrue(outside.listDirectoryEntries().isEmpty())
+    }
+
+    @Test
+    fun redirectedFolderCannotPublishOrCleanUpAnotherFile() {
+        val file = sink.create(SafeFileName.from("note.txt"))
+        val moved = Files.move(folder, root.resolve("original"))
+        val outside = root.resolve("other").createDirectory()
+        val other = outside.resolve(file.id.value).apply { writeText("untouched") }
+        folder.createSymbolicLinkPointingTo(outside)
+        try {
+            assertFailsWith<IOException> { file.finish() }
+            assertFailsWith<IOException> { file.close() }
+            assertEquals("untouched", other.readText())
+            assertFalse(outside.resolve("note.txt").exists())
+        } finally {
+            Files.delete(folder)
+            Files.move(moved, folder)
+            file.close()
+        }
     }
 
     @Test

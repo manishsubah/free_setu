@@ -44,9 +44,22 @@ class FolderSink(folder: Path, private val custom: Boolean = false) : FileSink, 
     private fun isPartial(name: String) =
         name.startsWith(prefix) && PARTIAL_NAME.matches("." + name.removePrefix(prefix))
 
-    private fun verifyFolder() {
-        if (custom && (folder.toRealPath() != folder || !Files.isDirectory(folder, NOFOLLOW_LINKS))) {
-            throw IOException("The download folder changed")
+    internal fun verifyFolder() {
+        // The default Downloads directory and its app subfolder may not exist before acceptance.
+        // Check both at each operation, since the receiver may have waited for consent or a restart.
+        val redirected = if (custom) {
+            folder.toRealPath() != folder || !Files.isDirectory(folder, NOFOLLOW_LINKS)
+        } else {
+            Files.isSymbolicLink(folder) || folder.parent?.let(Files::isSymbolicLink) == true
+        }
+        if (redirected) throw IOException("The download folder changed")
+    }
+
+    internal fun prepareFolder() {
+        verifyFolder()
+        if (!custom) {
+            Files.createDirectories(folder)
+            verifyFolder()
         }
     }
 
@@ -57,7 +70,7 @@ class FolderSink(folder: Path, private val custom: Boolean = false) : FileSink, 
     }
 
     override fun create(name: SafeFileName): IncomingFile {
-        if (custom) verifyFolder() else Files.createDirectories(folder)
+        prepareFolder()
         deleteExpired
         return PartialFile(name, folder.resolve("$prefix${UUID.randomUUID()}.part"), CREATE_NEW)
     }
@@ -114,6 +127,7 @@ class FolderSink(folder: Path, private val custom: Boolean = false) : FileSink, 
                 // REPLACE_EXISTING deletes the empty file first, and then another transfer could take its name.
                 Files.move(partial, finalPath, ATOMIC_MOVE)
             } catch (e: IOException) {
+                verifyFolder()
                 Files.deleteIfExists(finalPath)
                 throw e
             }
@@ -125,10 +139,13 @@ class FolderSink(folder: Path, private val custom: Boolean = false) : FileSink, 
         }
 
         override fun close() {
-            output.close()
-            if (!isKept) {
-                verifyFolder()
-                Files.deleteIfExists(partial)
+            try {
+                output.close()
+            } finally {
+                if (!isKept) {
+                    verifyFolder()
+                    Files.deleteIfExists(partial)
+                }
             }
         }
 

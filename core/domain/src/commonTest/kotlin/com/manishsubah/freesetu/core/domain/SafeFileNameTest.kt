@@ -55,6 +55,30 @@ class SafeFileNameTest {
     }
 
     @Test
+    fun escapingAReservedNameStaysWithinTheByteBudgetAndIsStable() {
+        val original = "CON." + "é".repeat(96) + ".txt"
+        val name = clean(original)
+        assertTrue(name.startsWith("_CON."))
+        assertTrue(name.endsWith(".txt"))
+        assertTrue(name.encodeToByteArray().size <= 200)
+        assertEquals(name, clean(name))
+    }
+
+    @Test
+    fun truncationPreservesWholeCharactersAtEveryByteBoundary() {
+        for (symbol in listOf("é", "字", "😀")) {
+            for (padding in 0..3) {
+                val raw = "a".repeat(padding) + symbol.repeat(220) + ".照片"
+                val name = clean(raw)
+                assertTrue(name.endsWith(".照片"))
+                assertTrue(raw.startsWith(name.removeSuffix(".照片")))
+                assertTrue(name.encodeToByteArray().size in 197..200)
+                assertEquals(name, clean(name))
+            }
+        }
+    }
+
+    @Test
     fun numbersGoBeforeTheExtension() {
         assertEquals("photo (2).jpg", SafeFileName.from("photo.jpg").numbered(2).value)
         assertEquals("README (3)", SafeFileName.from("README").numbered(3).value)

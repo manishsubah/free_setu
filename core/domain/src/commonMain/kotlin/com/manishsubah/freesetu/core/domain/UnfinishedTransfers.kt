@@ -6,7 +6,9 @@ data class TransferEntry(
     val source: String? = null,
     val partial: PartialFileId? = null,
     val completed: Boolean = false,
-)
+) {
+    override fun toString() = "TransferEntry(size=${offer.size}, completed=$completed)"
+}
 
 data class UnfinishedTransfer(
     val id: String,
@@ -15,7 +17,9 @@ data class UnfinishedTransfer(
     val startedAtMillis: Long,
     val files: List<TransferEntry>,
     val customFolder: String? = null,
-)
+) {
+    override fun toString() = "UnfinishedTransfer(incoming=$incoming, files=${files.size})"
+}
 
 /** A failed checkpoint must not prevent an otherwise healthy live transfer. */
 interface UnfinishedTransfers {

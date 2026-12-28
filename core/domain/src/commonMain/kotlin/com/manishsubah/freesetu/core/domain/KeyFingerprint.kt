@@ -11,6 +11,8 @@ value class KeyFingerprint(val hex: String) {
         }
     }
 
+    override fun toString() = "KeyFingerprint(hidden)"
+
     private companion object {
         const val HEX_LENGTH = 64
     }

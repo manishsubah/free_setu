@@ -170,6 +170,48 @@ class FileTransferTest {
     }
 
     @Test
+    fun lowSpaceOnResumeReportsTheFailureAndKeepsTheAcceptedPartial() = transferTest {
+        val request = offer("published" to 2, "a.txt" to 5).copy(transferId = batchId, resume = true)
+        val files = request.files.map { TransferEntry(it) }
+        val batch = UnfinishedTransfer(batchId, tls.phone.fingerprint, true, 1, listOf(
+            files[0].copy(completed = true), files[1].copy(partial = PartialFileId("a.txt")),
+        ))
+        val outgoing = TestTransfers().apply {
+            this.batch = UnfinishedTransfer(batchId, tls.laptop.fingerprint, false, 1, files)
+        }
+        records.batch = batch
+        val prefix = "hel".encodeToByteArray()
+        val original = "hello".encodeToByteArray()
+        sink.retained = prefix
+        sink.saved["published"] = byteArrayOf(1, 2)
+        sink.hasSpace = false
+
+        withReceiver { address ->
+            val sender = tls.sender(transfers = outgoing)
+            val sources = listOf(MemoryFile("published", ByteArray(2)), MemoryFile("a.txt", original))
+            suspend fun resume() =
+                sender.resume(listOf(address), tls.laptop.fingerprint, batchId, sources).last()
+
+            assertEquals(SendEvent.Finished(SendOutcome.Refused(Refusal.NotEnoughSpace)), resume())
+            assertEquals(
+                ListenerEvent.Finished(listOf(ReceivedFile("published"), ReceivedFile("a.txt", ReceiveFailure.NotEnoughSpace))),
+                lastEvent(),
+            )
+            assertEquals(batch, records.batch)
+            assertContentEquals(prefix, sink.retained)
+            assertEquals(0, sink.created)
+            sink.hasSpace = true
+            assertEquals(SendEvent.Finished(sent("published", "a.txt")), resume())
+        }
+
+        assertTrue(offers.isEmpty())
+        assertContentEquals(byteArrayOf(1, 2), sink.saved["published"])
+        assertContentEquals(original, sink.saved["a.txt"])
+        assertEquals(null, records.batch)
+        assertEquals(null, outgoing.batch)
+    }
+
+    @Test
     fun missingPartialStartsFromZeroAndOversizedPartialIsRejected() = transferTest {
         val file = TransferEntry(offer("a" to 5).files.single(), partial = PartialFileId("a"))
         val batch = UnfinishedTransfer(batchId, tls.phone.fingerprint, true, 1, listOf(file))

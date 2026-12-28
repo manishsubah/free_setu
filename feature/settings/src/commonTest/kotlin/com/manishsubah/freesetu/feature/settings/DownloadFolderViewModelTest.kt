@@ -4,6 +4,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,14 @@ class DownloadFolderViewModelTest {
 
     @AfterTest
     fun teardown() = Dispatchers.resetMain()
+
+    @Test
+    fun settingsStateDoesNotExposeTheDownloadPathInDiagnostics() {
+        val path = "/local/private/received"
+        val choice = FolderChoice(path, custom = true)
+        assertFalse(FolderUiState(choice).toString().contains(path))
+        assertEquals(path, choice.path)
+    }
 
     @Test
     fun repeatedClicksOpenOnePickerAndCancelKeepsThePreviousFolder() {

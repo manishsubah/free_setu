@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-data class FolderChoice(val path: String, val custom: Boolean)
+data class FolderChoice(val path: String, val custom: Boolean) {
+    override fun toString() = "FolderChoice(custom=$custom)"
+}
 
 interface DownloadFolderActions {
     suspend fun current(): FolderChoice

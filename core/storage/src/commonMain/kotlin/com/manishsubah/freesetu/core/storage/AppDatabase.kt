@@ -21,7 +21,9 @@ internal data class PairedDeviceRow(
     val kind: DeviceKind,
     val host: String?,
     val port: Int?,
-)
+) {
+    override fun toString() = "PairedDeviceRow(kind=$kind)"
+}
 
 @Dao
 internal interface PairedDeviceDao {

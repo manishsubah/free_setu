@@ -9,7 +9,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 @Entity(tableName = "download_folder")
-internal data class DownloadFolderRow(val path: String, @PrimaryKey val id: Int = 1)
+internal data class DownloadFolderRow(val path: String, @PrimaryKey val id: Int = 1) {
+    override fun toString() = "DownloadFolderRow(id=$id)"
+}
 
 @Dao
 internal interface DownloadFolderDao {

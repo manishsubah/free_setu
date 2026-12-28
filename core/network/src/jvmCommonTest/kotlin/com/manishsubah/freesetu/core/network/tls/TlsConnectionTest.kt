@@ -53,10 +53,12 @@ class TlsConnectionTest {
     fun pairedDevicesExchangeDataAndKnowEachOther() = socketTest {
         val peerSeenByServer = CompletableDeferred<KeyFingerprint>()
         withServer(onConnection = {
+            assertEquals("TLSv1.3", it.negotiatedProtocol)
             peerSeenByServer.complete(it.peer)
             it.output.write(it.input.readExactly(5).reversedArray())
         }) { address ->
             connectAs(phone, address).use { connection ->
+                assertEquals("TLSv1.3", connection.negotiatedProtocol)
                 connection.output.write("hello".encodeToByteArray())
                 assertEquals("olleh", connection.input.readExactly(5).decodeToString())
                 assertEquals(laptop.fingerprint, connection.peer)

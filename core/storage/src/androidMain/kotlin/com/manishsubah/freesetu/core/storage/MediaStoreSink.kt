@@ -40,6 +40,7 @@ private const val APPEND = "wa"
  */
 class MediaStoreSink(private val folderName: String, private val context: () -> Context) : FileSink, PartialFiles {
 
+    private val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$folderName/"
     private val namesFilesAtTheEnd = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     private val naming = Any()
     private val downloads get() = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -74,21 +75,32 @@ class MediaStoreSink(private val folderName: String, private val context: () -> 
 
     /** Only files of this app that are still hidden. A visible file belongs to the user. */
     private fun existingPending(id: PartialFileId): Uri? {
-        val row = id.value.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        if (id.value.length !in 1..19) return null
+        val row = id.value.toLongOrNull() ?: return null
+        if (row <= 0 || row.toString() != id.value) return null
         val uri = ContentUris.withAppendedId(downloads, row)
-        val isPending = context().contentResolver.reportingProblems {
-            queryWithPending(uri, MediaStore.MediaColumns.IS_PENDING)?.use { it.moveToFirst() && it.getInt(0) == 1 }
+        val app = context()
+        val matches = app.contentResolver.reportingProblems {
+            queryWithPending(uri)?.use { cursor ->
+                cursor.moveToFirst() && cursor.getInt(0) == 1 &&
+                    cursor.getString(1) == relativePath && cursor.getString(2) == app.packageName
+            }
         }
-        return uri.takeIf { isPending == true }
+        return uri.takeIf { matches == true }
     }
 
-    private fun ContentResolver.queryWithPending(uri: Uri, column: String): Cursor? {
+    private fun ContentResolver.queryWithPending(uri: Uri): Cursor? {
+        val columns = arrayOf(
+            MediaStore.MediaColumns.IS_PENDING,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.OWNER_PACKAGE_NAME,
+        )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             @Suppress("DEPRECATION") // The new way needs Android 11.
-            return query(MediaStore.setIncludePending(uri), arrayOf(column), null, null, null)
+            return query(MediaStore.setIncludePending(uri), columns, null, null, null)
         }
         val options = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
-        return query(uri, arrayOf(column), options, null)
+        return query(uri, columns, options, null)
     }
 
     private fun ContentResolver.insertPending(name: SafeFileName, savedAs: String): Uri = reportingProblems {
@@ -106,7 +118,7 @@ class MediaStoreSink(private val folderName: String, private val context: () -> 
             MediaStore.MediaColumns.MIME_TYPE,
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.extension.lowercase()) ?: UNKNOWN_TYPE,
         )
-        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$folderName")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
         // Hidden from the user and from other apps until it is complete.
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }

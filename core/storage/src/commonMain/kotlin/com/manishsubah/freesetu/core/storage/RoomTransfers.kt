@@ -42,7 +42,9 @@ internal data class TransferRow(
     val partial: String?,
     val completed: Boolean,
     val customFolder: String?,
-)
+) {
+    override fun toString() = "TransferRow(position=$position, size=$size, completed=$completed)"
+}
 
 @Dao
 internal interface TransferDao {
