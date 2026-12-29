@@ -19,6 +19,7 @@ import com.manishsubah.freesetu.feature.pairing.resources.done
 import com.manishsubah.freesetu.feature.pairing.resources.paired
 import com.manishsubah.freesetu.feature.pairing.resources.permission_needed
 import com.manishsubah.freesetu.feature.pairing.resources.scan
+import com.manishsubah.freesetu.feature.pairing.resources.scan_camera_denied
 import com.manishsubah.freesetu.feature.pairing.resources.scan_code_not_valid
 import com.manishsubah.freesetu.feature.pairing.resources.scan_declined
 import com.manishsubah.freesetu.feature.pairing.resources.scan_failed
@@ -75,6 +76,7 @@ fun ScanCodeScreen(
 private fun problemText(problem: ScanCodeUiState.Problem) = stringResource(
     when (problem) {
         ScanCodeUiState.PermissionNeeded -> Res.string.permission_needed
+        ScanCodeUiState.CameraDenied -> Res.string.scan_camera_denied
         ScanCodeUiState.ScannerUnavailable -> Res.string.scan_unavailable
         ScanCodeUiState.OtherCode -> Res.string.scan_other_code
         ScanCodeUiState.CodeNotValid -> Res.string.scan_code_not_valid

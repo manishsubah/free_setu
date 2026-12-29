@@ -1,5 +1,6 @@
 package com.manishsubah.freesetu.feature.transfer.send
 
+import com.manishsubah.freesetu.core.domain.FileOffer
 import com.manishsubah.freesetu.core.domain.FileSource
 import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import com.manishsubah.freesetu.core.domain.PeerAddress
@@ -20,8 +21,9 @@ data class SendUiState(
 sealed interface SendStep {
     data class Ready(val lastResult: SendOutcome? = null) : SendStep
 
-    /** The files came from another app, so the screen starts without asking for them. */
-    data object ReadyToSend : SendStep
+    data object CheckingSelection : SendStep
+    data class Review(val files: List<FileOffer>, val totalBytes: Long) : SendStep
+    data object SelectionUnavailable : SendStep
 
     /** With [hasFiles], they do not have to be chosen again. */
     data class PermissionNeeded(val hasFiles: Boolean) : SendStep

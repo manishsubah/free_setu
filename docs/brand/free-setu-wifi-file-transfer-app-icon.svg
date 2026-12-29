@@ -14,7 +14,7 @@
   </desc>
   <metadata>
     <rdf:RDF>
-      <rdf:Description rdf:about="https://github.com/manishsubah/free_file_sharing">
+      <rdf:Description rdf:about="https://github.com/manishsubah/free_setu">
         <dc:title>Free Setu app icon</dc:title>
         <dc:description>Unique SVG icon for Free Setu, a Kotlin Multiplatform app that sends files directly between Android phones and Windows or Mac laptops on the same Wi-Fi.</dc:description>
         <dc:subject>Free Setu, Wi-Fi file sharing, Android, Mac, Windows, peer to peer transfer</dc:subject>
@@ -52,6 +52,7 @@
   <rect width="512" height="512" fill="url(#field)"/>
   <rect width="512" height="512" fill="url(#glow)"/>
 
+  <g transform="translate(256 256) scale(0.9200) translate(-275.00 -277.00)">
   <!-- Phone pylon -->
   <rect x="84" y="196" width="136" height="236" rx="36" fill="url(#tower)"/>
   <rect x="110" y="228" width="84" height="160" rx="14" fill="#0A3F39"/>
@@ -90,4 +91,5 @@
     <rect x="-18" y="6" width="32" height="6" rx="3" fill="#0A4A43" opacity="0.30"/>
     <rect x="-18" y="18" width="22" height="6" rx="3" fill="#0A4A43" opacity="0.18"/>
   </g>
+  </g><!-- mark -->
 </svg>

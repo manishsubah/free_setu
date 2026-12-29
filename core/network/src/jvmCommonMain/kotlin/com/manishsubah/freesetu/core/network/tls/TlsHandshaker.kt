@@ -13,7 +13,6 @@ import javax.net.ssl.SSLSocket
 import kotlin.time.Duration.Companion.seconds
 
 private const val TLS_1_3 = "TLSv1.3"
-internal val IDLE_TIMEOUT = 30.seconds
 
 internal enum class TlsRole { Client, Server }
 

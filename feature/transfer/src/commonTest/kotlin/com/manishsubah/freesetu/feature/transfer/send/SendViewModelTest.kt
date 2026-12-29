@@ -53,11 +53,15 @@ class SendViewModelTest {
     private val scheduler = TestCoroutineScheduler()
     private val sender = FakeSender()
     private val pairedDevices = FakePairedDevices()
-    private val file = FileSource { error("The fake sender never opens the file") }
+    private val file = Original("local")
+    private val selected = FileOffer(SafeFileName.from("photo.jpg"), 3)
     private val viewModel by lazy { newViewModel() }
 
     private val controller by lazy {
-        SendController(sender, pairedDevices, CoroutineScope(Dispatchers.Main), scheduler.timeSource)
+        SendController(
+            sender, pairedDevices, CoroutineScope(Dispatchers.Main), scheduler.timeSource,
+            reviewDispatcher = UnconfinedTestDispatcher(scheduler),
+        )
     }
 
     private fun newViewModel() = SendViewModel(controller)
@@ -69,12 +73,87 @@ class SendViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun pickedFilesDoNotTouchTheNetworkUntilConfirmed() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file, file))
+        assertEquals(SendStep.Review(listOf(selected, selected), 6), step())
+        assertEquals(emptyList(), sender.sent)
+        viewModel.onTryAgain()
+        assertEquals(listOf(Sent(office.addresses, office.key, listOf(file, file))), sender.sent)
+    }
+
+    @Test
+    fun cancelledReviewCannotSendFiles() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        viewModel.onDiscardSelection()
+        viewModel.onTryAgain()
+        assertEquals(SendStep.Ready(), step())
+        assertEquals(emptyList(), sender.sent)
+    }
+
+    @Test
+    fun unreadableSelectionCannotSendItsReadableSubset() {
+        viewModel.onOpen(office)
+        val unreadable = FileSource { error("Access ended") }
+        viewModel.onFilesPicked(listOf(file, unreadable))
+        viewModel.onTryAgain()
+        assertEquals(SendStep.SelectionUnavailable, step())
+        assertEquals(emptyList(), sender.sent)
+    }
+
+    @Test
+    fun switchingDevicesDiscardsThePreviousReview() {
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(file))
+        viewModel.onOpen(home)
+        viewModel.onTryAgain()
+        assertEquals(SendUiState(home), viewModel.state.value)
+        assertEquals(emptyList(), sender.sent)
+    }
+
+    @Test
+    fun reviewOnlyReadsMetadataAndClosesEachFile() {
+        var closed = 0
+        val metadataOnly = FileSource {
+            object : OpenFile {
+                override val name = "a.txt"
+                override val size = 120L
+                override fun read(buffer: ByteArray): Int = error("Review must not read contents")
+                override fun close() { closed++ }
+            }
+        }
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(metadataOnly, metadataOnly))
+        assertEquals(2, closed)
+        assertEquals(240L, assertIs<SendStep.Review>(step()).totalBytes)
+        assertEquals(emptyList(), sender.sent)
+    }
+
+    @Test
+    fun anOverflowingTotalDoesNotBecomeAnOffer() {
+        val huge = FileSource {
+            object : OpenFile {
+                override val name = "huge.txt"
+                override val size = Long.MAX_VALUE
+                override fun read(buffer: ByteArray) = -1
+                override fun close() = Unit
+            }
+        }
+        viewModel.onOpen(office)
+        viewModel.onFilesPicked(listOf(huge, file))
+        assertEquals(SendStep.SelectionUnavailable, step())
+        viewModel.onTryAgain()
+        assertEquals(emptyList(), sender.sent)
+    }
+
+    @Test
     fun sendsTheChosenFilesToTheOpenedLaptop() {
         viewModel.onOpen(office)
         assertEquals(SendUiState(office, SendStep.Ready()), viewModel.state.value)
 
         val files = List(3) { file }
-        viewModel.onFilesPicked(files)
+        pickAndConfirm(files)
         assertEquals(SendStep.OpeningFiles, step())
         assertEquals(listOf(Sent(office.addresses, office.key, files)), sender.sent)
 
@@ -93,7 +172,7 @@ class SendViewModelTest {
     @Test
     fun showsTheSpeedAndNoticesWhenNothingMoves() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         reportSent(0)
         scheduler.advanceTimeBy(2.seconds)
         reportSent(200)
@@ -107,7 +186,7 @@ class SendViewModelTest {
     @Test
     fun theNextTransferStartsMeasuringAgain() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         reportSent(0)
         scheduler.advanceTimeBy(2.seconds)
         reportSent(200)
@@ -123,7 +202,7 @@ class SendViewModelTest {
     @Test
     fun aCancelledTransferStaysCancelled() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         reportSent(100)
         viewModel.onCancel()
         scheduler.advanceTimeBy(10.seconds)
@@ -134,7 +213,7 @@ class SendViewModelTest {
     @Test
     fun aTransferGoesOnWithoutTheScreenAndIsThereWhenItOpensAgain() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         ViewModelStore().apply { put("send", viewModel) }.clear()
         assertEquals(0, sender.stopped)
 
@@ -154,14 +233,14 @@ class SendViewModelTest {
 
     @Test
     fun sendsNothingBeforeALaptopIsOpened() {
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         assertEquals(emptyList(), sender.sent)
     }
 
     @Test
     fun aRunningTransferStaysOnScreenWhenAnotherLaptopIsOpened() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         viewModel.onOpen(home)
         assertEquals(SendUiState(office, SendStep.OpeningFiles), viewModel.state.value)
         assertEquals(0, sender.stopped)
@@ -174,7 +253,7 @@ class SendViewModelTest {
     @Test
     fun theResultIsStillThereWhenTheSameLaptopIsOpenedAgain() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         sender.report(SendEvent.Finished(SendOutcome.Done(listOf(SentFile("a.txt")))))
         viewModel.onOpen(office)
         assertEquals(SendStep.Ready(SendOutcome.Done(listOf(SentFile("a.txt")))), step())
@@ -183,7 +262,7 @@ class SendViewModelTest {
     @Test
     fun anOldProblemIsGoneWhenTheSameLaptopIsOpenedAgain() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         sender.report(SendEvent.Finished(unreachable))
         viewModel.onOpen(office)
         assertEquals(SendStep.Ready(), step())
@@ -192,7 +271,7 @@ class SendViewModelTest {
     @Test
     fun tryingAgainSendsTheSameFiles() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         sender.report(SendEvent.Finished(unreachable))
         assertEquals(SendStep.Ready(unreachable), step())
 
@@ -204,7 +283,7 @@ class SendViewModelTest {
     @Test
     fun filesChosenForOneLaptopAreNeverSentToAnother() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         sender.report(SendEvent.Finished(unreachable))
         viewModel.onOpen(home)
         viewModel.onTryAgain()
@@ -214,7 +293,7 @@ class SendViewModelTest {
     @Test
     fun cancellingStopsTheSender() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         viewModel.onCancel()
         assertEquals(1, sender.stopped)
         sender.report(SendEvent.WaitingForAnswer(listOf("late.txt")))
@@ -228,7 +307,7 @@ class SendViewModelTest {
         viewModel.onCancel()
         assertEquals(SendStep.Ready(), step())
 
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         val outcome = SendOutcome.Done(listOf(SentFile("a.txt")))
         sender.report(SendEvent.Finished(outcome))
         viewModel.onCancel()
@@ -243,7 +322,7 @@ class SendViewModelTest {
         assertEquals(emptyList(), sender.sent)
 
         viewModel.onOpen(office)
-        assertEquals(SendUiState(office, SendStep.ReadyToSend), viewModel.state.value)
+        assertEquals(SendUiState(office, SendStep.Review(listOf(selected, selected), 6)), viewModel.state.value)
         viewModel.onTryAgain()
         assertEquals(listOf(Sent(office.addresses, office.key, files)), sender.sent)
     }
@@ -251,17 +330,17 @@ class SendViewModelTest {
     @Test
     fun sharedFilesReplaceAnOldResult() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         sender.report(SendEvent.Finished(SendOutcome.Done(listOf(SentFile("a.txt")))))
         controller.share(listOf(file, file))
         viewModel.onOpen(office)
-        assertEquals(SendStep.ReadyToSend, step())
+        assertEquals(SendStep.Review(listOf(selected, selected), 6), step())
     }
 
     @Test
     fun sharedFilesKeepWaitingWhileAnotherTransferRuns() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         val shared = List(2) { file }
         controller.share(shared)
         viewModel.onOpen(home)
@@ -322,7 +401,7 @@ class SendViewModelTest {
     fun removingTheLaptopStopsItsTransfer() {
         pairedDevices.send(office, home)
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
 
         pairedDevices.send(office)
         assertEquals(SendUiState(office, SendStep.OpeningFiles), viewModel.state.value)
@@ -340,7 +419,7 @@ class SendViewModelTest {
     @Test
     fun aLaptopThatIsNotInTheListYetIsNotTreatedAsRemoved() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         pairedDevices.send(home)
         pairedDevices.send()
         pairedDevices.fail()
@@ -351,18 +430,18 @@ class SendViewModelTest {
     @Test
     fun tooManyFilesAreRefusedBeforeSending() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(List(MAX_FILES_PER_TRANSFER + 1) { file })
+        pickAndConfirm(List(MAX_FILES_PER_TRANSFER + 1) { file })
         assertEquals(SendStep.TooManyFiles, step())
         assertEquals(emptyList(), sender.sent)
 
-        viewModel.onFilesPicked(List(MAX_FILES_PER_TRANSFER) { file })
+        pickAndConfirm(List(MAX_FILES_PER_TRANSFER) { file })
         assertEquals(SendStep.OpeningFiles, step())
     }
 
     @Test
     fun filesThatFailedAreListedFirst() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(List(4) { file })
+        pickAndConfirm(List(4) { file })
         val a = SentFile("a")
         val b = SentFile("b", SendProblem.NotSaved)
         val c = SentFile("c")
@@ -374,7 +453,7 @@ class SendViewModelTest {
     @Test
     fun reconnectKeepsProgressUntilBytesArriveOrTheUserCancels() {
         viewModel.onOpen(office)
-        viewModel.onFilesPicked(listOf(file))
+        pickAndConfirm(listOf(file))
         val progress = TransferProgress("a", 1, 1, 25, 100)
         sender.report(SendEvent.Sending(progress))
         sender.report(SendEvent.Reconnecting(1, 5, false))
@@ -439,7 +518,10 @@ class SendViewModelTest {
 
     private fun withCatalog(store: SavedBatches, source: FileSource?): SendViewModel {
         val catalog = ResumeCatalog(store, SourceResolver { source }, UnconfinedTestDispatcher(scheduler))
-        val model = SendViewModel(SendController(sender, pairedDevices, CoroutineScope(Dispatchers.Main), catalog = catalog))
+        val model = SendViewModel(SendController(
+            sender, pairedDevices, CoroutineScope(Dispatchers.Main), catalog = catalog,
+            reviewDispatcher = UnconfinedTestDispatcher(scheduler),
+        ))
         pairedDevices.send(office, home)
         return model
     }
@@ -468,6 +550,11 @@ class SendViewModelTest {
         override suspend fun start(transfer: UnfinishedTransfer) = error("Unexpected start")
         override suspend fun opened(id: String, position: Int, partial: PartialFileId) = error("Unexpected file")
         override suspend fun completed(id: String, position: Int, savedName: String?) = error("Unexpected completion")
+    }
+
+    private fun pickAndConfirm(files: List<FileSource>) {
+        viewModel.onFilesPicked(files)
+        viewModel.onTryAgain()
     }
 
     private fun step() = viewModel.state.value.step

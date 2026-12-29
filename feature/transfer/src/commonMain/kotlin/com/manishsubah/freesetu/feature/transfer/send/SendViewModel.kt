@@ -21,7 +21,9 @@ class SendViewModel(private val controller: SendController) : ViewModel() {
 
     fun onPermissionDenied() = controller.reportPermissionDenied()
 
-    fun onFilesPicked(files: List<FileSource>) = controller.send(files)
+    fun onFilesPicked(files: List<FileSource>) = controller.review(files)
+
+    fun onDiscardSelection() = controller.discardSelection()
 
     fun onTryAgain() = controller.sendAgain()
 

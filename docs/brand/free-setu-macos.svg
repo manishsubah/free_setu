@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Free Setu icon for Mac</title>
+  <defs>
+    <linearGradient id="field" x1="40" y1="8" x2="472" y2="504" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#146F66"/>
+      <stop offset="0.5" stop-color="#0A4A43"/>
+      <stop offset="1" stop-color="#052824"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="150" cy="90" r="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9EF2E4" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#9EF2E4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tower" x1="90" y1="160" x2="430" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D4EDE7"/>
+    </linearGradient>
+    <linearGradient id="span" x1="150" y1="120" x2="380" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D4FBF3"/>
+      <stop offset="0.5" stop-color="#9EF2E4"/>
+      <stop offset="1" stop-color="#74D0C3"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="222" y1="96" x2="290" y2="186" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E7F6F2"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(50.00 50.00) scale(0.8047)">
+  <path d="M335.90 0.00C386.61 0.00 411.96 0.00 439.25 8.63C469.05 19.48 492.52 42.95 503.37 72.75C512.00 100.04 512.00 125.39 512.00 176.10L512.00 335.90C512.00 386.61 512.00 411.96 503.37 439.25C492.52 469.05 469.05 492.52 439.25 503.37C411.96 512.00 386.61 512.00 335.90 512.00L176.10 512.00C125.39 512.00 100.04 512.00 72.75 503.37C42.95 492.52 19.48 469.05 8.63 439.25C0.00 411.96 0.00 386.61 0.00 335.90L0.00 176.10C0.00 125.39 0.00 100.04 8.63 72.75C19.48 42.95 42.95 19.48 72.75 8.63C100.04 0.00 125.39 0.00 176.10 0.00Z" fill="url(#field)"/>
+  <path d="M335.90 0.00C386.61 0.00 411.96 0.00 439.25 8.63C469.05 19.48 492.52 42.95 503.37 72.75C512.00 100.04 512.00 125.39 512.00 176.10L512.00 335.90C512.00 386.61 512.00 411.96 503.37 439.25C492.52 469.05 469.05 492.52 439.25 503.37C411.96 512.00 386.61 512.00 335.90 512.00L176.10 512.00C125.39 512.00 100.04 512.00 72.75 503.37C42.95 492.52 19.48 469.05 8.63 439.25C0.00 411.96 0.00 386.61 0.00 335.90L0.00 176.10C0.00 125.39 0.00 100.04 8.63 72.75C19.48 42.95 42.95 19.48 72.75 8.63C100.04 0.00 125.39 0.00 176.10 0.00Z" fill="url(#glow)"/>
+  <g transform="translate(256 256) scale(0.9200) translate(-275.00 -277.00)">
+  <!-- Phone pylon -->
+  <rect x="84" y="196" width="136" height="236" rx="36" fill="url(#tower)"/>
+  <rect x="110" y="228" width="84" height="160" rx="14" fill="#0A3F39"/>
+  <rect x="136" y="400" width="32" height="8" rx="4" fill="#8AADA6"/>
+
+  <!-- Laptop pylon, larger so it balances the phone -->
+  <rect x="286" y="236" width="148" height="116" rx="18" fill="url(#tower)"/>
+  <rect x="306" y="256" width="108" height="76" rx="10" fill="#0A3F39"/>
+  <path d="M268 356h184c8 0 14 6 14 14v2c0 10-8 18-18 18H268c-10 0-18-8-18-18v-2c0-8 6-14 14-14z" fill="#F4FBF8"/>
+  <rect x="338" y="368" width="44" height="7" rx="3.5" fill="#8AADA6"/>
+
+  <!-- Gentler setu deck: a bridge, not a headphone arc -->
+  <path d="M152 204 C176 148 336 148 360 248"
+        fill="none"
+        stroke="#042824"
+        stroke-opacity="0.26"
+        stroke-width="42"
+        stroke-linecap="round"/>
+  <path d="M152 200 C176 144 336 144 360 244"
+        fill="none"
+        stroke="url(#span)"
+        stroke-width="32"
+        stroke-linecap="round"/>
+  <path d="M176 176 C214 142 304 142 338 196"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-opacity="0.32"
+        stroke-width="6"
+        stroke-linecap="round"/>
+
+  <!-- File crossing the setu -->
+  <g transform="translate(256 164)">
+    <path d="M-32-42h38l26 26v62c0 9-7 16-16 16H-32c-9 0-16-7-16-16V-26c0-9 7-16 16-16z"
+          fill="url(#paper)"/>
+    <path d="M6-42v18c0 7 5 12 12 12h18z" fill="#7DCCC0"/>
+    <rect x="-18" y="6" width="32" height="6" rx="3" fill="#0A4A43" opacity="0.30"/>
+    <rect x="-18" y="18" width="22" height="6" rx="3" fill="#0A4A43" opacity="0.18"/>
+  </g>
+  </g><!-- mark -->
+  </g>
+</svg>

@@ -44,6 +44,15 @@ class PairingInvitationTest {
         ).forEach { assertNull(PairingInvitation.fromQrText(it), it) }
     }
 
+    /** Attack: a printed code that would lead this device to a server on the internet. */
+    @Test
+    fun codesWithAnAddressOutsideTheLocalNetworkAreRefused() {
+        listOf("8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.0.1", "11.0.0.1", "0.0.0.0", "255.255.255.255").forEach {
+            assertNull(PairingInvitation.fromQrText("freesetu|1|$it:50123|$key|$token"), it)
+            assertNull(PairingInvitation.fromQrText("freesetu|1|192.168.1.5:50123,$it:50123|$key|$token"), it)
+        }
+    }
+
     @Test
     fun theSecretIsNeverPrinted() {
         assertFalse(token in invitation.toString())

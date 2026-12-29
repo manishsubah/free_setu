@@ -34,7 +34,13 @@ private val PARTIAL_NAME = Regex("""\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\
 private val TIME_TO_CONTINUE = Duration.ofDays(7)
 
 /** Saves received files in [folder], and creates the folder when it is first needed. */
-class FolderSink(folder: Path, private val custom: Boolean = false) : FileSink, PartialFiles {
+class FolderSink internal constructor(
+    folder: Path,
+    private val custom: Boolean,
+    private val mark: DownloadMark,
+) : FileSink, PartialFiles {
+
+    constructor(folder: Path, custom: Boolean = false) : this(folder, custom, systemDownloadMark())
 
     private val folder = folder.toAbsolutePath().normalize()
 
@@ -122,6 +128,8 @@ class FolderSink(folder: Path, private val custom: Boolean = false) : FileSink, 
             output.close()
             verifyFolder()
             if (!partial.isRegularFile(NOFOLLOW_LINKS)) throw IOException("Missing partial file")
+            // Before the file gets its real name, so it is never visible without the mark.
+            markAsDownloaded()
             val (finalName, finalPath) = reserve()
             try {
                 // REPLACE_EXISTING deletes the empty file first, and then another transfer could take its name.
@@ -132,6 +140,12 @@ class FolderSink(folder: Path, private val custom: Boolean = false) : FileSink, 
                 throw e
             }
             return finalName
+        }
+
+        private fun markAsDownloaded() = try {
+            mark.addTo(partial)
+        } catch (_: IOException) {
+            // Losing the whole file would be worse than losing the warning.
         }
 
         override fun keep() {

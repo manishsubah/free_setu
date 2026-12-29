@@ -98,6 +98,7 @@ class ChooseDeviceViewModel(private val guest: MatchingGuest, private val discov
 
     fun onConnect() {
         val address = PeerAddress.parse(pairing.value.typedAddress.orEmpty(), usualPort = PeerAddress.DEFAULT_PAIRING_PORT)
+            ?.takeIf(PeerAddress::staysLocal)
             ?: return show(ChooseDeviceStep.InvalidAddress)
         pairWith(address)
     }

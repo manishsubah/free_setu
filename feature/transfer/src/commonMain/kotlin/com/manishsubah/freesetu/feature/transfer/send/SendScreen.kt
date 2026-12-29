@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manishsubah.freesetu.core.designsystem.component.ChoiceButtons
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
 import com.manishsubah.freesetu.core.designsystem.component.LoadingMessage
 import com.manishsubah.freesetu.core.designsystem.component.PrimaryButton
@@ -33,7 +34,14 @@ import com.manishsubah.freesetu.feature.transfer.resources.too_many_files
 import com.manishsubah.freesetu.feature.transfer.resources.try_again
 import com.manishsubah.freesetu.feature.transfer.resources.waiting_for_answer
 import com.manishsubah.freesetu.feature.transfer.resources.waiting_for_answer_files
+import com.manishsubah.freesetu.feature.transfer.resources.checking_selection
+import com.manishsubah.freesetu.feature.transfer.resources.confirm_send
+import com.manishsubah.freesetu.feature.transfer.resources.selection_unavailable
+import com.manishsubah.freesetu.feature.transfer.resources.total_size
+import com.manishsubah.freesetu.feature.transfer.ui.FileList
+import com.manishsubah.freesetu.feature.transfer.ui.FileRow
 import com.manishsubah.freesetu.feature.transfer.ui.TransferProgressBar
+import com.manishsubah.freesetu.feature.transfer.ui.fileSizeText
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -50,20 +58,21 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, filePicker: FilePic
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     LaunchedEffect(target.key) { viewModel.refresh() }
     val batches = remember(pending, target.key) { pending.filter { it.peer == target.key } }
-    val openPicker = filePicker.rememberLauncher(viewModel::onFilesPicked)
-    val chooseFiles = rememberLocalNetworkPermission { isGranted ->
-        if (isGranted) openPicker() else viewModel.onPermissionDenied()
-    }
+    val chooseFiles = filePicker.rememberLauncher(viewModel::onFilesPicked)
 
     val sendKnownFiles = rememberLocalNetworkPermission { isGranted ->
         if (isGranted) viewModel.onTryAgain() else viewModel.onPermissionDenied()
     }
 
     val step = state.step
-    if (step == SendStep.ReadyToSend) LaunchedEffect(Unit) { sendKnownFiles() }
     ScreenColumn {
-        ScreenTitle(stringResource(Res.string.send_title, target.name), onBack = onBack)
-        if (batches.isNotEmpty() && step !is SendStep.Running && step != SendStep.ReadyToSend) {
+        ScreenTitle(stringResource(Res.string.send_title, target.name), onBack = {
+            if (step is SendStep.Review || step == SendStep.CheckingSelection) viewModel.onDiscardSelection()
+            onBack()
+        })
+        if (batches.isNotEmpty() && step !is SendStep.Running && step !is SendStep.Review &&
+            step != SendStep.CheckingSelection
+        ) {
             ResumeList(batches, step, viewModel, filePicker)
             if (step is SendStep.Ready && step.lastResult == null ||
                 step is SendStep.NeedsOriginals
@@ -72,19 +81,39 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, filePicker: FilePic
                 return@ScreenColumn
             }
         }
-        SendContent(step, chooseFiles, onTryAgain = sendKnownFiles, onCancel = viewModel::onCancel)
+        SendContent(step, chooseFiles, sendKnownFiles, viewModel::onCancel, viewModel::onDiscardSelection)
     }
 }
 
 @Composable
-private fun SendContent(step: SendStep, onChooseFiles: () -> Unit, onTryAgain: () -> Unit, onCancel: () -> Unit) {
+private fun SendContent(
+    step: SendStep,
+    onChooseFiles: () -> Unit,
+    onTryAgain: () -> Unit,
+    onCancel: () -> Unit,
+    onDiscard: () -> Unit,
+) {
     when (step) {
         is SendStep.Running -> {
             RunningTransfer(step)
             SecondaryButton(stringResource(Res.string.cancel), onCancel)
             return
         }
-        SendStep.ReadyToSend -> return LoadingMessage(stringResource(Res.string.opening_files))
+        SendStep.CheckingSelection -> {
+            LoadingMessage(stringResource(Res.string.checking_selection))
+            SecondaryButton(stringResource(Res.string.cancel), onDiscard)
+            return
+        }
+        is SendStep.Review -> {
+            FileList(step.files) { FileRow(it.name.value, fileSizeText(it.size)) }
+            Text(stringResource(Res.string.total_size, fileSizeText(step.totalBytes)))
+            ChoiceButtons(
+                noText = stringResource(Res.string.cancel), onNo = onDiscard,
+                yesText = stringResource(Res.string.confirm_send), onYes = onTryAgain,
+            )
+            return
+        }
+        SendStep.SelectionUnavailable -> ErrorMessage(stringResource(Res.string.selection_unavailable))
         is SendStep.Ready -> SendResult(step.lastResult)
         is SendStep.PermissionNeeded -> ErrorMessage(stringResource(Res.string.permission_needed))
         SendStep.TooManyFiles -> ErrorMessage(stringResource(Res.string.too_many_files, MAX_FILES_PER_TRANSFER))

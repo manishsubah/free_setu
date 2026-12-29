@@ -79,6 +79,7 @@ class ScanCodeViewModelTest {
             ScanResult.Found("https://example.com") to ScanCodeUiState.OtherCode,
             ScanResult.Found("") to ScanCodeUiState.OtherCode,
             ScanResult.Closed to ScanCodeUiState.Ready,
+            ScanResult.CameraDenied to ScanCodeUiState.CameraDenied,
             ScanResult.Unavailable to ScanCodeUiState.ScannerUnavailable,
         ).forEach { (result, expected) ->
             scanned = CompletableDeferred(result)

@@ -15,7 +15,7 @@ import javax.imageio.ImageIO
 
 fun main() {
     startDependencies()
-    setDesktopIcon()
+    setDockIcon()
     application {
         Window(
             onCloseRequest = ::exitApplication,
@@ -29,8 +29,11 @@ fun main() {
     }
 }
 
-/** Gradle run does not use the packaged .icns, so the dock and taskbar need the PNG at start. */
-private fun setDesktopIcon() {
+/**
+ * Runs started from the IDE may not use the packaged .icns, and would show the Java icon in the Mac Dock.
+ * macOS does not round this image, so the PNG already has the rounded shape and clear margin.
+ */
+private fun setDockIcon() {
     val stream = Thread.currentThread().contextClassLoader.getResourceAsStream("freesetu-256.png") ?: return
     val image = stream.use(ImageIO::read) ?: return
     if (!Taskbar.isTaskbarSupported()) return

@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class HistoryPlatform(val timestamp: (Long) -> String, val openDownloads: suspend () -> Unit)
+class HistoryPlatform(val timestamp: (Long) -> String, val openDownloads: (suspend () -> Unit)? = null)
 
 enum class HistoryFilter(val incoming: Boolean?) { All(null), Sent(false), Received(true) }
 
@@ -41,6 +41,8 @@ class HistoryViewModel(private val history: TransferHistory, private val platfor
     init {
         observe(HistoryFilter.All)
     }
+
+    val canOpenDownloads get() = platform.openDownloads != null
 
     fun timestamp(millis: Long) = platform.timestamp(millis)
 
@@ -105,9 +107,10 @@ class HistoryViewModel(private val history: TransferHistory, private val platfor
     }
 
     fun openDownloads() {
+        val open = platform.openDownloads ?: return
         viewModelScope.launch {
             try {
-                platform.openDownloads()
+                open()
                 mutable.update { it.copy(downloadsFailed = false) }
             } catch (e: CancellationException) {
                 throw e

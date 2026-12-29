@@ -1,6 +1,7 @@
 package com.manishsubah.freesetu.feature.transfer.receive
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.manishsubah.freesetu.core.designsystem.component.ErrorMessage
 import com.manishsubah.freesetu.core.designsystem.component.Panel
 import com.manishsubah.freesetu.core.designsystem.component.SuccessMessage
@@ -23,15 +24,22 @@ import com.manishsubah.freesetu.feature.transfer.resources.receive_unreadable
 import com.manishsubah.freesetu.feature.transfer.resources.received
 import com.manishsubah.freesetu.feature.transfer.resources.received_files
 import com.manishsubah.freesetu.feature.transfer.resources.received_some
+import com.manishsubah.freesetu.feature.transfer.resources.files_app_received
+import com.manishsubah.freesetu.feature.transfer.resources.files_app_received_files
+import com.manishsubah.freesetu.feature.transfer.resources.files_app_received_some
 import com.manishsubah.freesetu.feature.transfer.ui.FileList
 import com.manishsubah.freesetu.feature.transfer.ui.FileRow
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
+/** iOS exposes completed downloads through Files. */
+val LocalReceiveInFilesApp = staticCompositionLocalOf { false }
+
 @Composable
 internal fun ReceiveResult(files: List<ReceivedFile>) {
     val desktop = koinInject<DeviceKind>() == DeviceKind.Laptop
+    val filesApp = LocalReceiveInFilesApp.current
     val savedCount = files.count { it.failure == null }
     when (savedCount) {
         0 -> ErrorMessage(stringResource(Res.string.nothing_saved))
@@ -39,14 +47,32 @@ internal fun ReceiveResult(files: List<ReceivedFile>) {
             val onlyName = files.singleOrNull()?.name
             SuccessMessage(
                 if (onlyName != null) {
-                    stringResource(if (desktop) Res.string.desktop_received else Res.string.received, onlyName)
+                    stringResource(
+                        when {
+                            filesApp -> Res.string.files_app_received
+                            desktop -> Res.string.desktop_received
+                            else -> Res.string.received
+                        }, onlyName,
+                    )
                 } else {
-                    pluralStringResource(if (desktop) Res.plurals.desktop_received_files else Res.plurals.received_files, savedCount, savedCount)
+                    pluralStringResource(
+                        when {
+                            filesApp -> Res.plurals.files_app_received_files
+                            desktop -> Res.plurals.desktop_received_files
+                            else -> Res.plurals.received_files
+                        }, savedCount, savedCount,
+                    )
                 },
             )
             if (onlyName != null) return
         }
-        else -> ErrorMessage(stringResource(if (desktop) Res.string.desktop_received_some else Res.string.received_some, savedCount, files.size))
+        else -> ErrorMessage(stringResource(
+            when {
+                filesApp -> Res.string.files_app_received_some
+                desktop -> Res.string.desktop_received_some
+                else -> Res.string.received_some
+            }, savedCount, files.size,
+        ))
     }
     Panel {
         FileList(files) { file ->

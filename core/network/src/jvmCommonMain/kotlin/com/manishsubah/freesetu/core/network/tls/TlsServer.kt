@@ -4,6 +4,7 @@ import com.manishsubah.freesetu.core.domain.KeyFingerprint
 import java.io.Closeable
 import java.io.IOException
 import java.net.BindException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -32,18 +33,19 @@ class TlsServer(
     isTrusted: (KeyFingerprint) -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
     private val handshakeTimeout: Duration = 10.seconds,
-) : Closeable {
+    private val isAllowed: (InetAddress) -> Boolean = ::isOnLocalNetwork,
+) : Closeable, ListeningServer {
 
     private val handshaker = TlsHandshaker(identity, isTrusted)
     private val serverSocket = ServerSocket().apply { bind(address) }
 
-    val port: Int get() = serverSocket.localPort
+    override val port: Int get() = serverSocket.localPort
 
     /**
      * Calls [onConnection] for each trusted device, until this server is closed or the coroutine is cancelled.
      * Each connection closes when its [onConnection] returns.
      */
-    suspend fun serve(onConnection: suspend (SecureConnection) -> Unit) {
+    override suspend fun serve(onConnection: suspend (SecureConnection) -> Unit) {
         val freeSlots = Semaphore(MAX_CONNECTIONS)
         closingOnFailure(serverSocket, ioDispatcher) {
             while (true) {
@@ -70,6 +72,8 @@ class TlsServer(
     }
 
     private suspend fun handle(socket: Socket, onConnection: suspend (SecureConnection) -> Unit) {
+        // Before the handshake, so a device on the internet does not even see the certificate.
+        if (!isAllowed(socket.inetAddress)) return
         try {
             val connection = withTimeoutOrNull(handshakeTimeout) {
                 closingOnFailure(socket, ioDispatcher) { handshaker.secure(socket, TlsRole.Server) }

@@ -10,7 +10,7 @@ class DiagnosticRedactionTest {
         val key = KeyFingerprint("aa".repeat(32))
         val token = PairingToken("db".repeat(16))
         val code = MatchingCode("073591")
-        val invitation = PairingInvitation(listOf(PeerAddress("192.0.2.1", 48620)), key, token)
+        val invitation = PairingInvitation(listOf(PeerAddress("192.168.1.5", 48620)), key, token)
 
         val diagnostic = "$key $invitation $code"
         for (secret in listOf(key.hex, token.hex, code.digits)) {

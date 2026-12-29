@@ -8,11 +8,11 @@ import java.security.PublicKey
 import java.security.cert.X509Certificate
 
 /** The private key that proves who this device is, and the certificate that carries its public key. */
-class DeviceIdentity(
+actual class DeviceIdentity(
     internal val privateKey: PrivateKey,
     internal val certificate: X509Certificate,
 ) {
-    val fingerprint: KeyFingerprint = certificate.publicKey.fingerprint()
+    actual val fingerprint: KeyFingerprint = certificate.publicKey.fingerprint()
 }
 
 internal fun PublicKey.fingerprint(): KeyFingerprint {

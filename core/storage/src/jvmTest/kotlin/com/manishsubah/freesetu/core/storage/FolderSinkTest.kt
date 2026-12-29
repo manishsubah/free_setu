@@ -2,9 +2,11 @@ package com.manishsubah.freesetu.core.storage
 
 import com.manishsubah.freesetu.core.domain.SafeFileName
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import java.nio.file.attribute.UserDefinedFileAttributeView
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -139,6 +141,52 @@ class FolderSinkTest : FileSinkContract() {
         folder.resolve("note.txt").createDirectory()
         save("note.txt", "text")
         assertEquals("text", folder.resolve("note (2).txt").readText())
+    }
+
+    /** Without this mark, a Mac opens a received app without asking. */
+    @Test
+    fun aMacKnowsThatTheFileWasDownloaded() {
+        if (!System.getProperty("os.name").startsWith("Mac")) return
+        val file = folder.resolve(save("tool.command", "text"))
+        val process = ProcessBuilder("/usr/bin/xattr", "-p", "com.apple.quarantine", "$file").start()
+        assertTrue(process.inputReader().readText().startsWith("0081;"))
+    }
+
+    @Test
+    fun aFileIsMarkedBeforeAnybodyCanOpenIt() {
+        val marked = mutableListOf<String>()
+        val sink = FolderSink(folder, custom = false) { file ->
+            assertEquals(emptyList(), visibleFiles())
+            marked += file.readText()
+        }
+        sink.create(SafeFileName.from("tool.command")).use {
+            it.write("text".encodeToByteArray(), 4)
+            it.finish()
+        }
+        assertEquals(listOf("text"), marked)
+    }
+
+    /** Some USB drives do not support marks. */
+    @Test
+    fun aFileThatCannotBeMarkedIsStillSaved() {
+        val sink = FolderSink(folder, custom = false) { throw IOException("not supported") }
+        sink.create(SafeFileName.from("note.txt")).use {
+            it.write("text".encodeToByteArray(), 4)
+            it.finish()
+        }
+        assertEquals(mapOf("note.txt" to "text"), savedFiles())
+    }
+
+    /** Reads it back on this system. Only Windows itself can show that it understands the mark. */
+    @Test
+    fun theWindowsMarkSaysThatTheFileCameFromElsewhere() {
+        val file = root.resolve("tool.exe").apply { writeText("text") }
+        val attributes = Files.getFileAttributeView(file, UserDefinedFileAttributeView::class.java) ?: return
+        WindowsDownloadMark.addTo(file)
+        val saved = ByteBuffer.allocate(attributes.size("Zone.Identifier"))
+        attributes.read("Zone.Identifier", saved)
+        assertEquals("[ZoneTransfer]\r\nZoneId=3\r\n", saved.array().decodeToString())
+        assertEquals("text", file.readText())
     }
 
     private fun visibleFiles() =

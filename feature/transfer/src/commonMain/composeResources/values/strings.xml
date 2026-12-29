@@ -59,7 +59,7 @@
     <string name="send_not_saved">The other device could not save it. Try again.</string>
     <string name="send_cancelled_there">Cancelled on the other device</string>
     <string name="send_title">Send to %1$s</string>
-    <string name="send_help">Choose files. The other device asks before it saves them.</string>
+    <string name="send_help">Choose files to review before sending. The other device will ask before saving them.</string>
     <string name="send_unreachable">No answer. Open Free Setu on the other device and keep it on the screen. Check that both devices are on the same Wi-Fi. If the other device is still not marked as nearby on the Devices screen, pair again.</string>
     <string name="send_not_recognized">The other device does not recognize this one. Pair again.</string>
     <string name="send_wrong_device">A different device answered, so nothing was sent. Go back, wait until your device is marked as nearby, and try again.</string>
@@ -75,6 +75,12 @@
     <string name="accept">Accept</string>
     <string name="decline">Decline</string>
     <string name="receiving">Receiving %1$s</string>
+    <string name="files_app_received">Saved %1$s in Files, Free Setu</string>
+    <plurals name="files_app_received_files">
+        <item quantity="one">Saved %1$d file in Files, Free Setu</item>
+        <item quantity="other">Saved %1$d files in Files, Free Setu</item>
+    </plurals>
+    <string name="files_app_received_some">Saved %1$d of %2$d files in Files, Free Setu</string>
     <string name="received">Saved %1$s in Downloads, Free Setu</string>
     <plurals name="received_files">
         <item quantity="one">Saved %1$d file in Downloads, Free Setu</item>
@@ -139,4 +145,7 @@
     <string name="history_devices">Go to Devices</string>
     <string name="history_show_all">Show all transfers</string>
     <string name="history_page_empty">No more transfers on this page</string>
+    <string name="checking_selection">Checking selected files…</string>
+    <string name="confirm_send">Send files</string>
+    <string name="selection_unavailable">Couldn’t read all the selected files or their sizes. Choose files again to continue.</string>
 </resources>

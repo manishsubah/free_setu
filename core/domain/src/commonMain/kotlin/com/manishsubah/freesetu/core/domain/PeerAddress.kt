@@ -8,6 +8,9 @@ data class PeerAddress(val host: String, val port: Int) {
     /** Leaves out the [usualPort], because nobody likes to type it. */
     fun toShortText(usualPort: Int) = if (port == usualPort) host else toString()
 
+    /** False for every address on the internet. Nothing may connect to those. */
+    val staysLocal: Boolean get() = staysLocal(host)
+
     companion object {
         const val DEFAULT_PORT = 48620
 
@@ -33,6 +36,25 @@ data class PeerAddress(val host: String, val port: Int) {
             }
             return port?.let { PeerAddress(host, it) }
         }
+
+        /**
+         * True for the addresses that home and office networks use. Routers never send those to the internet.
+         *
+         * Names are refused, because looking one up can lead anywhere.
+         */
+        fun isPrivate(host: String): Boolean {
+            if (!isIpv4(host)) return false
+            val (first, second) = host.split(".").map(String::toInt)
+            return when (first) {
+                10 -> true
+                172 -> second in 16..31
+                192 -> second == 168
+                else -> false
+            }
+        }
+
+        /** Also true for this device itself, which `adb forward` and the tests use. */
+        fun staysLocal(host: String): Boolean = isPrivate(host) || (isIpv4(host) && host.startsWith("127."))
 
         private fun isIpv4(text: String): Boolean {
             val parts = text.split(".")

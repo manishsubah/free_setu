@@ -394,6 +394,7 @@ class FileTransferTest {
                 .send(listOf(address), tls.laptop.fingerprint, listOf(MemoryFile("photo.jpg", content))).toList()
             assertEquals(SendEvent.WaitingForAnswer(listOf("photo.jpg")), seen.first())
             assertEquals(SendEvent.Finished(sent("photo.jpg")), seen.last())
+            assertEquals(ListenerEvent.Finished(listOf(ReceivedFile("photo.jpg"))), awaitFinished())
         }
         val files = listOf(FileOffer(SafeFileName.from("photo.jpg"), content.size.toLong()))
         assertEquals(IncomingOffer(tls.phone.fingerprint, files), offers.single())
@@ -402,7 +403,6 @@ class FileTransferTest {
         assertEquals(1, records.started)
         assertEquals(null, records.batch)
         assertContentEquals(content, sink.saved.getValue("photo.jpg"))
-        assertEquals(ListenerEvent.Finished(listOf(ReceivedFile("photo.jpg"))), lastEvent())
     }
 
     @Test
@@ -652,9 +652,9 @@ class FileTransferTest {
         withReceiver { address ->
             val expected = names.map { SentFile(it, if (it in sink.cannotFinish) SendProblem.NotSaved else null) }
             assertEquals(SendOutcome.Done(expected), send(address, names.map(::smallFile)))
+            val received = names.map { ReceivedFile(it, if (it in sink.cannotFinish) ReceiveFailure.CannotSave else null) }
+            assertEquals(ListenerEvent.Finished(received), awaitFinished())
         }
-        val received = names.map { ReceivedFile(it, if (it in sink.cannotFinish) ReceiveFailure.CannotSave else null) }
-        assertEquals(ListenerEvent.Finished(received), lastEvent())
         assertEquals(names.toSet() - sink.cannotFinish, sink.saved.keys)
         sink.assertNoOpenFiles()
     }
@@ -1331,6 +1331,11 @@ class FileTransferTest {
 
     private suspend fun awaitFirstBytes() {
         while (true) events.receive().let { if (it is ListenerEvent.Receiving && it.progress.doneBytes > 0) return }
+    }
+
+    /** The sender finishes a moment earlier. Closing the receiver right then would interrupt its last step. */
+    private suspend fun awaitFinished(): ListenerEvent {
+        while (true) events.receive().let { if (it is ListenerEvent.Finished) return it }
     }
 
     private suspend fun awaitFailure(): ListenerEvent {

@@ -31,7 +31,7 @@ The owner approved the recommendations for questions 1 to 3, and chose to test o
 | `jvmCommonMain` (custom) | TLS sockets shared by Android and desktop | No direct match |
 | `androidMain` | NsdManager, foreground service, Android Keystore | Android side of a plugin |
 | `jvmMain` | JmDNS, desktop files and window | Desktop side of a plugin |
-| `iosMain` | Only what is needed to keep compiling, for now | iOS side of a plugin |
+| `iosMain` | Apple networking, Keychain, file storage, and the document picker | iOS side of a plugin |
 
 ### Modules
 
@@ -94,16 +94,25 @@ These are the latest stable versions on 23 December 2026. Each is checked again,
 | JmDNS | 3.6.5 | Discovery on desktop |
 | Bouncy Castle (`bcpkix`) | 1.87 | Creates the desktop certificate, because Java has no public API for it. Android Keystore does this on Android. |
 | QRose | 1.3.1 | Draws QR codes in shared UI |
-| Google code scanner | 16.1.0 | Scans QR without a camera permission. Needs Google Play services; the matching code covers other phones. It reports usage statistics to Google. |
+| CameraX | 1.6.2 | Shows the camera on Android while scanning. Asks for the camera permission; the matching code works without it. |
+| ZXing `core` | 3.5.4 | Reads the QR code on the phone. It replaced Google's code scanner, which reported usage statistics to Google. |
 | Kermit | 2.2.1 | Shared logging |
 | Turbine | 1.2.1 | Tests for `Flow` |
 
-TLS uses Java's built-in `SSLSocket` on both platforms, so it needs no library. An iPhone version will need its own implementation of the same interface.
+Android and desktop use Java's built-in `SSLSocket`. iOS uses Network.framework. All three run the same pairing and transfer protocol over TLS 1.3.
 
 ## 3. Protocol
 
 ### Device identity
-On first start, each device creates a private key and a self-signed certificate. On Android the key is in Android Keystore. On desktop it is in a protected key file in the user's app folder. The **SHA-256 of the public key** is the device's real identity. Names and network announcements can be faked, so they are never trusted.
+On first start, each device creates a private key and a self-signed certificate. The key is stored in Android Keystore on Android, the Keychain on iOS, and a protected app data file on desktop. The **SHA-256 of the public key** is the device's real identity. Names and network announcements can be faked, so they are never trusted.
+
+### Local addresses only
+The app connects only to private IPv4 addresses (`10.x`, `172.16.x` to `172.31.x`, `192.168.x`) and to the device itself. It closes incoming connections from any other address before the TLS handshake. Networks that give devices public addresses are therefore not supported. See [security-hardening.md](learning/security-hardening.md).
+
+### Known low risk: device tracking
+Someone on the same Wi-Fi can connect to a device and read its public key during the TLS handshake. The key stays the same, so they can recognize the device again later. They cannot read, send or receive files with it.
+
+A full fix needs a new connection design. TLS shows the certificate before either side knows whether the other is paired. To hide it, the devices would need a shared secret from pairing, or a certificate that changes and is proven inside the connection. Both change the protocol, so already paired devices would have to pair again. The owner decided on 29 December 2026 to leave this for later.
 
 ### Discovery
 Each device that can receive announces a service with mDNS (`_freesetu._tcp`): a random name, its port, a format version, a random salt, and an id. The id is a hash of the salt and its key, so a paired device can recognize it, and others on the network cannot follow it.
@@ -189,7 +198,7 @@ Phones use bottom navigation. Laptops use a side bar and support dragging files 
 |---|---|---|
 | Android emulator and Mac | TLS, sending, receiving, progress, cancel, resume and UI | Real Wi-Fi, speed, battery limits |
 | Two desktop windows on the Mac | Discovery, matching codes, laptop to laptop | Windows |
-| iPhone simulator | That the shared UI still works on iPhone | File transfer, which has no iPhone code in version 1 |
+| iPhone simulator | Pairing and file transfers with the Mac, including received file checksums | Physical iPhone behavior on separate hardware |
 
 The emulator is behind its own virtual router. It reaches the Mac at `10.0.2.2`. For the Mac to reach the emulator, forward a port first: `adb forward tcp:<port> tcp:<port>`.
 
@@ -300,7 +309,9 @@ Each phase ends with something to run, a learning note, interview questions and 
 - Build: one-page architecture summary, a 2-minute project pitch and a question bank from all phases.
 - Practice: mock interviews on KMP, Compose, coroutines, security and system design.
 
-**Later:** iPhone app, then internet transfer.
+**iOS follow-up:** Pair over Bonjour discovery or by address, select files with the document picker, and use the shared transfer protocol while the app is open.
+
+**Later:** Internet transfer.
 
 ## 6. Main risks
 

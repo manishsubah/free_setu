@@ -106,7 +106,7 @@ fun HistoryScreen(onDevices: () -> Unit, viewModel: HistoryViewModel = koinViewM
                         }
                     }
                     state.entries.isEmpty() -> EmptyHistory(state, onDevices) { viewModel.select(HistoryFilter.All) }
-                    else -> HistoryActions(state, viewModel::openDownloads) { confirming = true }
+                    else -> HistoryActions(state, viewModel::openDownloads.takeIf { viewModel.canOpenDownloads }) { confirming = true }
                 }
             }
             items(state.entries, key = { it.id }) { entry ->
@@ -164,10 +164,10 @@ private fun EmptyHistory(state: HistoryUiState, onDevices: () -> Unit, onAll: ()
 }
 
 @Composable
-private fun HistoryActions(state: HistoryUiState, downloads: () -> Unit, clear: () -> Unit) {
+private fun HistoryActions(state: HistoryUiState, downloads: (() -> Unit)?, clear: () -> Unit) {
     val desktop = koinInject<DeviceKind>() == DeviceKind.Laptop
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-        if (state.entries.any { it.incoming }) {
+        if (downloads != null && state.entries.any { it.incoming }) {
             TextButton(modifier = Modifier.keyboardFocusRing(), onClick = downloads) { Text(stringResource(if (desktop) Res.string.history_folder else Res.string.history_downloads)) }
         }
         if (state.filter == HistoryFilter.All) {

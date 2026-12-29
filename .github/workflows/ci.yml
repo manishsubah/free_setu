@@ -1,0 +1,130 @@
+name: Build and test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-and-test-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android
+            runner: ubuntu-24.04
+            target: android
+          - name: Desktop (macOS)
+            runner: macos-15
+            target: macos
+          - name: Desktop (Windows)
+            runner: windows-2025
+            target: windows
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae5a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+
+      - name: Ensure the Android compile SDK is installed
+        run: |
+          catalog=gradle/libs.versions.toml
+          major=$(sed -nE 's/^android-compileSdk = "([0-9]+)"$/\1/p' "$catalog")
+          minor=$(sed -nE 's/^android-compileSdkMinor = "([0-9]+)"$/\1/p' "$catalog")
+          test -n "$major"
+          test -n "$minor"
+          platform="android-$major.$minor"
+
+          sdk="$ANDROID_HOME"
+          sdkmanager=sdkmanager
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            sdk=$(cygpath -u "$sdk")
+            sdkmanager=sdkmanager.bat
+          fi
+
+          if [[ ! -f "$sdk/platforms/$platform/android.jar" ]]; then
+            "$sdk/cmdline-tools/latest/bin/$sdkmanager" --install "platforms;$platform"
+          fi
+
+      - name: Build the Android debug APK and run Android host tests
+        if: matrix.target == 'android'
+        run: >-
+          ./gradlew --no-daemon --continue
+          :app:androidApp:assembleDebug
+          :app:shared:testAndroidHostTest
+          :feature:devices:testAndroidHostTest
+          :feature:pairing:testAndroidHostTest
+          :feature:settings:testAndroidHostTest
+          :feature:transfer:testAndroidHostTest
+
+      - name: Build the Mac desktop app and run JVM tests
+        if: matrix.target == 'macos'
+        run: >-
+          ./gradlew --no-daemon --continue
+          :app:desktopApp:createDistributable
+          :app:shared:compileKotlinIosSimulatorArm64
+          :app:shared:jvmTest
+          :core:designsystem:jvmTest
+          :core:domain:jvmTest
+          :core:network:jvmTest
+          :core:protocol:jvmTest
+          :core:storage:jvmTest
+          :feature:devices:jvmTest
+          :feature:pairing:jvmTest
+          :feature:settings:jvmTest
+          :feature:transfer:jvmTest
+
+      - name: Build the Windows desktop app and run portable JVM tests
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: >-
+          .\gradlew.bat --no-daemon --continue
+          :app:desktopApp:createDistributable
+          :core:designsystem:jvmTest
+          :core:domain:jvmTest
+          :core:protocol:jvmTest
+          :feature:devices:jvmTest
+          :feature:pairing:jvmTest
+          :feature:settings:jvmTest
+          :feature:transfer:jvmTest
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: test-results-${{ matrix.target }}
+          path: '**/build/test-results/**/TEST-*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the debug APK
+        if: matrix.target == 'android'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: android-debug
+          path: app/androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

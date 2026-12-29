@@ -43,12 +43,18 @@ data class PairingInvitation(
         private const val PARTS = 5
         private const val MAX_TEXT_LENGTH = 512
 
-        /** Returns null when [text] is not a correct invitation. Anyone can print a QR code, so nothing is assumed. */
+        /**
+         * Returns null when [text] is not a correct invitation. Anyone can print a QR code, so nothing is assumed.
+         *
+         * An address on the internet is refused too, even when the rest is correct.
+         */
         fun fromQrText(text: String): PairingInvitation? {
             if (text.length > MAX_TEXT_LENGTH) return null
             val parts = text.split(SEPARATOR)
             if (parts.size != PARTS || parts[0] != PREFIX || parts[1] != VERSION) return null
-            val addresses = parts[2].split(",").map { PeerAddress.parse(it) ?: return null }
+            val addresses = parts[2].split(",").map { address ->
+                PeerAddress.parse(address)?.takeIf(PeerAddress::staysLocal) ?: return null
+            }
             return try {
                 PairingInvitation(addresses, KeyFingerprint(parts[3]), PairingToken(parts[4]))
             } catch (_: IllegalArgumentException) {

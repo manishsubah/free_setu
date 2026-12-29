@@ -22,6 +22,7 @@ sealed interface ScanCodeUiState {
 
     sealed interface Problem : ScanCodeUiState
     data object PermissionNeeded : Problem
+    data object CameraDenied : Problem
     data object ScannerUnavailable : Problem
 
     /** The code belongs to something else than this app. */
@@ -56,6 +57,7 @@ class ScanCodeViewModel(
             _state.value = ScanCodeUiState.Scanning
             _state.value = when (val result = scanner.scan()) {
                 ScanResult.Closed -> ScanCodeUiState.Ready
+                ScanResult.CameraDenied -> ScanCodeUiState.CameraDenied
                 ScanResult.Unavailable -> ScanCodeUiState.ScannerUnavailable
                 is ScanResult.Found -> pair(result.text)
             }

@@ -29,7 +29,8 @@
     <string name="scanning">Opening the scanner…</string>
     <string name="waiting_for_pair">Press Pair on the other device</string>
     <string name="permission_needed">Free Setu needs local network access to reach your other device. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions.</string>
-    <string name="scan_unavailable">The scanner is not ready. Google Play services may still be installing it. Try again in a minute, or press Can’t scan?</string>
+    <string name="scan_unavailable">The camera could not be opened. Close other apps that use it and try again, or press Can’t scan?</string>
+    <string name="scan_camera_denied">Free Setu needs the camera to scan a code. If you do not see a question, allow it in Settings, under Apps, Free Setu, Permissions. Or press Can’t scan?</string>
     <string name="scan_other_code">This is not a Free Setu pairing code.</string>
     <string name="scan_code_not_valid">This code has expired or was already used. Show a new code on the other device.</string>
     <string name="scan_declined">The other device did not agree to pair.</string>
@@ -59,7 +60,7 @@
     <string name="allow_search">Find devices on this Wi-Fi</string>
     <string name="type_address">Type an address instead</string>
     <string name="address_label">Address of the other device</string>
-    <string name="address_invalid">Type an address like 192.168.1.5</string>
+    <string name="address_invalid">Type an address on your own network, like 192.168.1.5</string>
     <string name="connect">Connect</string>
     <string name="connecting">Connecting…</string>
     <string name="enter_unreachable">No answer. Check that the other device still shows its name, and that both devices are on the same Wi-Fi. If you typed the address, check it too.</string>

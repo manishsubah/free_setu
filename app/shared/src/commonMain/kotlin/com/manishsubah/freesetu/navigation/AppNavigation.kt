@@ -33,6 +33,7 @@ import com.manishsubah.freesetu.feature.devices.DevicesScreen
 import com.manishsubah.freesetu.feature.pairing.PairDeviceScreen
 import com.manishsubah.freesetu.feature.pairing.match.ChooseDeviceScreen
 import com.manishsubah.freesetu.feature.pairing.match.ShowAddressScreen
+import com.manishsubah.freesetu.feature.pairing.scan.CodeScanner
 import com.manishsubah.freesetu.feature.pairing.scan.ScanCodeScreen
 import com.manishsubah.freesetu.feature.pairing.show.ShowCodeScreen
 import com.manishsubah.freesetu.feature.settings.SettingsScreen
@@ -51,6 +52,7 @@ import com.manishsubah.freesetu.resources.pair_device
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -103,7 +105,7 @@ private fun NavGraphBuilder.pairingScreens(navController: NavHostController, rec
             receivingPort = (receiveState as? ReceiveUiState.Listening)?.port,
             onBack = { navController.close<PairRoute>() },
             onFind = { navController.open(ChooseDeviceRoute) },
-            onScan = { navController.open(ScanCodeRoute) }.takeIf { koinInject<DeviceKind>() == DeviceKind.Phone },
+            onScan = { navController.open(ScanCodeRoute) }.takeIf { getKoin().getOrNull<CodeScanner>() != null },
             onShow = { port: Int -> navController.open(ShowCodeRoute(port)) }
                 .takeIf { receiveState != ReceiveUiState.Failed },
         )

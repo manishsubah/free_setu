@@ -56,7 +56,7 @@ import org.koin.dsl.module
 private const val IDENTITY_FILE = "identity.p12"
 
 internal actual fun platformModules(): List<Module> = listOf(
-    sendModule,
+    sendModule(Dispatchers.IO),
     receiveModule,
     pairingModule,
     devicesModule,

@@ -10,7 +10,20 @@
     <!-- Android 13 and later: the app asks during the first transfer. Transfers work without it. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Only for scanning a pairing code. The app asks when the user presses Scan. Matching codes work without it. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
+
     <application>
+        <!-- Not exported, so other apps cannot open the camera through this app. -->
+        <activity
+            android:name="com.manishsubah.freesetu.scan.ScanActivity"
+            android:exported="false" />
         <service
             android:name="com.manishsubah.freesetu.background.TransferService"
             android:exported="false"

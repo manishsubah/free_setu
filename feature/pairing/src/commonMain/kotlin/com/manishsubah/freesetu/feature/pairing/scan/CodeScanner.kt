@@ -11,6 +11,9 @@ sealed interface ScanResult {
     data class Found(val text: String) : ScanResult
     data object Closed : ScanResult
 
-    /** This device has no scanner, or it is still being installed. */
+    /** The user did not allow the camera. */
+    data object CameraDenied : ScanResult
+
+    /** This device has no camera, or it could not be opened. */
     data object Unavailable : ScanResult
 }

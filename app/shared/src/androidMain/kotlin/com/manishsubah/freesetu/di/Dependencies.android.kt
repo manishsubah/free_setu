@@ -2,7 +2,6 @@ package com.manishsubah.freesetu.di
 
 import android.content.Context
 import com.manishsubah.freesetu.AndroidFilePicker
-import com.manishsubah.freesetu.GoogleCodeScanner
 import com.manishsubah.freesetu.background.TransferNotifications
 import com.manishsubah.freesetu.background.TransferResultNotifier
 import com.manishsubah.freesetu.background.TransferServiceStarter
@@ -53,6 +52,7 @@ import com.manishsubah.freesetu.feature.transfer.send.ResumeCatalog
 import com.manishsubah.freesetu.feature.transfer.send.SourceResolver
 import com.manishsubah.freesetu.feature.transfer.sendModule
 import com.manishsubah.freesetu.ownDevice
+import com.manishsubah.freesetu.scan.CameraCodeScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,7 +72,7 @@ fun startDependencies(context: Context) {
 private fun appScope() = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 internal actual fun platformModules(): List<Module> = listOf(
-    sendModule,
+    sendModule(Dispatchers.IO),
     receiveModule,
     runningTransfersModule,
     pairingModule,
@@ -113,7 +113,7 @@ internal actual fun platformModules(): List<Module> = listOf(
         single<MatchingHost> {
             TlsMatchingHost(Dispatchers.IO, pairedDevices = get(), announcer = get(), { get<DeviceNames>().forPairing() }) { get() }
         }
-        single<CodeScanner> { GoogleCodeScanner { get() } }
+        single { CameraCodeScanner { get() } } bind CodeScanner::class
         single { OwnKey { get<TlsPeerConnector>().ownKey() } }
         single { savedPairedDevices(Dispatchers.IO) { get() } } bind PairedDevices::class
         single { get<SavedData>().unfinished }

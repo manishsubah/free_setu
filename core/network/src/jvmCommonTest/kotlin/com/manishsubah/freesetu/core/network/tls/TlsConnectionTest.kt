@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -113,6 +114,42 @@ class TlsConnectionTest {
             assertEquals(laptop.fingerprint, assertIs<ConnectionResult.UntrustedPeer>(result).key)
         }
         assertEquals(0, connections.get())
+    }
+
+    /** Attack: somebody made this device save, scan or type an address on the internet. */
+    @Test
+    fun nothingConnectsOutsideTheLocalNetwork() = socketTest {
+        // Every connection needs the identity, so this fails when one is even tried.
+        val connector = TlsPeerConnector(Dispatchers.IO) { error("A connection was tried") }
+        for (host in listOf("8.8.8.8", "172.32.0.1", "192.169.0.1", "0.0.0.0", "10.example.com", "::ffff:8.8.8.8")) {
+            assertEquals(ConnectOutcome.Unreachable, connector.connect(PeerAddress(host, 48620), laptop.fingerprint), host)
+        }
+    }
+
+    /** Attack: the port of this device can be reached from the internet. */
+    @Test
+    fun serverShowsNothingToADeviceOutsideTheLocalNetwork() = socketTest {
+        val connections = AtomicInteger()
+        val server = TlsServer(
+            InetSocketAddress(LOOPBACK, 0), laptop, { it == phone.fingerprint }, Dispatchers.IO, isAllowed = { false },
+        )
+        server.use {
+            val serving = launch { server.serve { connections.incrementAndGet() } }
+            // UntrustedPeer would mean that the certificate was visible.
+            val result = client(phone).connect(InetSocketAddress(LOOPBACK, server.port), trustedPeer = null)
+            assertFalse(result is ConnectionResult.UntrustedPeer || result is ConnectionResult.Connected, "$result")
+            server.close()
+            serving.join()
+        }
+        assertEquals(0, connections.get())
+    }
+
+    @Test
+    fun onlyLocalIpv4DevicesMayConnect() {
+        fun isAllowed(address: String) = isOnLocalNetwork(InetAddress.getByName(address))
+        listOf("192.168.1.5", "10.0.0.7", "172.20.10.2", "127.0.0.1", "::ffff:192.168.1.5").forEach { assertTrue(isAllowed(it), it) }
+        listOf("8.8.8.8", "172.32.0.1", "192.169.0.1", "2001:4860:4860::8888", "fe80::1", "fd00::1", "::ffff:8.8.8.8")
+            .forEach { assertFalse(isAllowed(it), it) }
     }
 
     @Test

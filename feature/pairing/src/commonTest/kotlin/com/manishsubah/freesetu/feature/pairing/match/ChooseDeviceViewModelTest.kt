@@ -184,6 +184,15 @@ class ChooseDeviceViewModelTest {
     }
 
     @Test
+    fun anAddressOnTheInternetConnectsToNobody() = viewModelTest {
+        listOf("8.8.8.8", "172.32.0.1", "192.169.0.1:48621").forEach {
+            connect(it)
+            assertEquals(ChooseDeviceStep.InvalidAddress, step(), it)
+        }
+        assertEquals(emptyList(), guest.addresses)
+    }
+
+    @Test
     fun aSecondQuickPressConnectsOnce() = viewModelTest {
         connect("192.168.1.5:50000")
         viewModel.onConnect()
